@@ -122,6 +122,10 @@
     background-image: radial-gradient(var(--color-line) 1px, transparent 1px);
     background-size: 14px 14px;
   }
+  /* In the dark, full-strength `line` dots read as a grid, not a texture. */
+  :root[data-theme="dark"] .pegboard {
+    background-image: radial-gradient(color-mix(in srgb, var(--color-line) 55%, transparent) 1px, transparent 1px);
+  }
 
   /* Markdown body for assistant messages */
   .md {
