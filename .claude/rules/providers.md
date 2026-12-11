@@ -11,8 +11,10 @@ paths:
 ---
 # Providers and the BYOK catalog
 
-- The provider list is GENERATED from Pi's registry (`builtinProviders()`) by
-  `npm run catalog:providers`; `BYOK_PROVIDERS`/`BYOK_PROVIDER_IDS`/`OAUTH_PROVIDERS` are views over
+- The provider list is GENERATED from the list the Pi CLI builds — `builtinProviders()` plus
+  `googleAiUltraProvider(...)`, which upstream keeps out of `builtinProviders()` because Google
+  approves each app's client; the CLI adds it on Pi's own client and we offer it on that (decided
+  2026-12-11) — by `npm run catalog:providers`; `BYOK_PROVIDERS`/`BYOK_PROVIDER_IDS`/`OAUTH_PROVIDERS` are views over
   it. `tests/provider-catalog.test.ts` RE-DERIVES it from the vendored tree, so a bump that adds a
   provider fails there instead of drifting.
 - Find pi-ai ONLY through `tools/pi-ai-dir.mjs` (`piAiDist`): nested under pi-coding-agent when
@@ -36,7 +38,10 @@ paths:
   `qwen-token-plan`/`-individual`) collapse to ONE row — the row is what `buildProviderEnv` writes and
   `keySource` reads.
 - Every exclusion is DERIVED (no `auth.apiKey`, zero models, >1 env var, no usable base URL). The only
-  hand-listed id is `github-copilot` (OAuth-only here); the only pinned env var is `anthropic`'s. A
+  hand-listed id is `github-copilot` (OAuth-only here). `ENV_VAR_PIN` (build.ts) pins a provider that
+  reads ONE key under several names — `anthropic`, and Qwen Token Plan on its shared var (its
+  per-plan names come first upstream; the shared one keeps stored keys working). Keep the test's
+  `PINNED` set in step. A
   derived exclusion can expire on a bump — offering the newly eligible provider is then a product
   decision, not a pin side effect.
 - A flow upstream REPLACES goes in `SUPERSEDED_OAUTH` (providers.ts), not `OAUTH_NOT_ENABLED`: it stays in
@@ -53,3 +58,6 @@ paths:
 - Live-test model resolution lives only in `tests/liveModel.ts` (resolver pinned by
   `tests/live-model.test.ts`). A bogus OpenRouter key returns `401 User not found`, which proves the
   route independently of any balance.
+- A Google AI Ultra error rides a 429/403 that reads as a throttle or a bad key: `providerError.ts`
+  matches Pi's own non-retryable patterns (pi-ai `utils/retry.js`), and
+  `tests/google-plan-errors.test.ts` builds each message with Pi's classifier.
