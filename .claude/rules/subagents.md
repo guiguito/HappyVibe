@@ -64,6 +64,8 @@ paths:
   under it Pi keeps only the guard path (`tintinweb-contract` pins the loader line). Locked settings:
   `TINTINWEB_SETTINGS` (`subagentSettings.ts` → `<agentDir>/subagents.json`). The per-agent switch is
   `<agentDir>/settings.json` `agentOverrides`, read LIVE by the bridge.
+- Upstream's `StructuredOutput` (a schema child's answer channel, `agent({schema})`) is in
+  `SAFE_TOOLS`, so every boundary admits it — refused, a read-only schema child returns `null`.
 - Plan mode routes `subagent` to `needs-boundary`, not blocked — a read-only explorer is the most
   useful thing a planning session can run.
 
