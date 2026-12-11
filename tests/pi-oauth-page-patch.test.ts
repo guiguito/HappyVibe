@@ -50,25 +50,31 @@ describe("Pi's sign-in page is HappyVibe's", () => {
   });
 
   it("an MCP server's consent screen names HappyVibe, unless the server sets its own oauth.clientName", () => {
-    const hits = chunks.filter(([, s]) => s.includes("client_name:settings.clientName??"));
+    const hits = chunks.filter(([, s]) => s.includes("PI_CLIENT={clientName:"));
     expect(hits.map(([f]) => f), STALE).not.toEqual([]);
     for (const [f, s] of hits) {
-      expect(s, `${f}: ${STALE}`).toContain('client_name:settings.clientName??/*hv-patch:oauth-mcp-name*/"HappyVibe"');
-      expect(s, f).not.toContain("client_name:settings.clientName??APP_NAME");
+      expect(s, `${f}: ${STALE}`).toContain('PI_CLIENT={clientName:/*hv-patch:oauth-mcp-name*/"HappyVibe",');
+      expect(s, f).not.toContain("PI_CLIENT={clientName:APP_NAME");
+      // The server's own name still wins over the PI_CLIENT default.
+      expect(s, f).toContain("client_name:settings.clientName??options.clientName");
     }
   });
 
-  // Pi 1.5 signs in to a server that supports Client ID Metadata Documents as pi.dev's client
-  // (consent screen: "pi", pi.dev's logo), never reaching the client_name above. Upstream skips
-  // that for any rebranded APP_NAME; the patch does the same, so `auto` registers as HappyVibe.
+  // Pi signs in to a server that supports Client ID Metadata Documents as pi.dev's client
+  // (consent screen: "pi", pi.dev's logo), never reaching the client_name above. Upstream's
+  // `piSettings` skips that for any rebranded APP_NAME; the patch does the same, so `auto`
+  // registers as HappyVibe.
   it("an MCP sign-in never borrows pi.dev's client identity unless the entry asks for it", () => {
-    const hits = chunks.map(([f, s]) => [f, /function offersClientMetadataDocument\(settings\)\{[^}]*\}/.exec(s)?.[0]] as const)
-      .filter(([, fn]) => fn);
-    expect(hits.map(([f]) => f), "Pi moved or renamed offersClientMetadataDocument — re-derive oauth-mcp-cimd").not.toEqual([]);
-    for (const [f, fn] of hits) {
-      expect(fn, `${f}: ${STALE}`).toContain("hv-patch:oauth-mcp-cimd");
-      // Through the gate itself, with Pi's own name and a callback that qualifies.
-      const offers = new Function("APP_NAME", "isClientMetadataDocumentCallback", `${fn}; return offersClientMetadataDocument;`)("pi", () => true);
+    const hits = chunks
+      .map(([f, s]) => [f, /function piSettings\(settings\)\{return.*?:settings\}/.exec(s)?.[0], /function offersClientMetadataDocument\(settings,documents,redirectUrl\)\{[^}]*\}/.exec(s)?.[0]] as const)
+      .filter(([, a, b]) => a && b);
+    expect(hits.map(([f]) => f), "Pi moved or renamed piSettings/offersClientMetadataDocument — re-derive oauth-mcp-cimd").not.toEqual([]);
+    for (const [f, ps, offersFn] of hits) {
+      expect(ps, `${f}: ${STALE}`).toContain("hv-patch:oauth-mcp-cimd");
+      // Through both gates, with Pi's own name and a callback that qualifies.
+      const [piSettings, offersRaw] = new Function("APP_NAME", `${ps}; ${offersFn}; return [piSettings, offersClientMetadataDocument];`)("pi");
+      const docs = { listsRedirectUrl: () => true };
+      const offers = (settings: object) => offersRaw(piSettings(settings), docs, "http://127.0.0.1/cb");
       expect(offers({}), f).toBe(false);
       expect(offers({ clientRegistration: "auto" }), f).toBe(false);
       expect(offers({ clientRegistration: "cimd" }), f).toBe(true);
