@@ -109,6 +109,7 @@ import { readChildTrace } from "./subagentThinking";
 import { EventLog } from "./log";
 import { aggregate, type AnalyticsFilter } from "./analytics";
 import { buildTitlePrompt, generateTitle } from "./titles";
+import { cleanTitle } from "./sessionTools";
 import { promptCommand, type PromptBehavior, type PromptImage } from "./pi/commands";
 import { clearedTexts, promptOutcome, type PromptDisposition } from "./pi/promptOutcome";
 import { describePromptRefusal } from "./providerError";
@@ -139,7 +140,7 @@ import { buildTerminalPrompt } from "../../pi-runtime/extensions/hv-terminal";
 import { buildMemoryPrompt } from "../../pi-runtime/extensions/hv-memory";
 import { expandedHash, pairPromptTemplateItems, restoreItems, type RestoreItem } from "./restore";
 import { inlineMentionPaths, willExpand } from "./promptTemplateMentions";
-import { compactionInfo, compactionReason, contextItems, earlierItems, userEntryAt } from "./history";
+import { compactionInfo, compactionReason, contextItems, earlierItems, firstUserText, userEntryAt } from "./history";
 import { globalAppendFile, readAppend, writeAppend } from "./appendSystem";
 import { isMcpServerOff, readMcpFile, withoutOffFlag, writeMcpServer, serverNameInFiles, type McpServerConfig } from "./mcp";
 import { coalescer, configErrorFor, piMcpList, piMcpLogin, piMcpLogout, removeServerInOrder, statusFromList, type PiCliOpts } from "./mcpPi";
@@ -3427,8 +3428,22 @@ export function registerIpc(
   });
 
   ipcMain.handle("hv:rename-session", (_e, sessionId: string, title: string) => {
-    index.update(sessionId, { title: title.trim() || "Untitled", titleSource: "user" });
+    const t = cleanTitle(typeof title === "string" ? title : "");
+    if (t) {
+      index.update(sessionId, { title: t, titleSource: "user" });
+      return sessionsChanged();
+    }
+    // §17 round 30: an EMPTY name gives the automatic one back — the first message until
+    // the title call lands again (when AI chat titles is on), never a made-up placeholder.
+    const meta = index.get(sessionId);
+    if (!meta) return;
+    const first = firstUserText(readSessionFile(sessionDir(), meta.piSessionFile));
+    index.update(sessionId, { title: first ? truncateTitle(first) : "New session", titleSource: "fallback" });
     sessionsChanged();
+    if (first) {
+      firstPrompt.set(sessionId, first);
+      maybeTitle(sessionId);
+    }
   });
 
   // ── §35 Schedules ────────────────────────────────────────────────────────

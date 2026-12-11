@@ -571,7 +571,8 @@ function SessionRow({
 
   const commit = (): void => {
     setEditing(false);
-    if (draft.trim() && draft.trim() !== session.title) onRename(draft.trim());
+    // §17 round 30: an empty name is sent too — main gives the automatic one back.
+    if (draft.trim() !== session.title) onRename(draft.trim());
   };
 
   // A8 (2026-09-10): the dot is derived in ONE place and rendered from a

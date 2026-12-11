@@ -70,6 +70,13 @@ export interface SessionMeta {
    * renderer.
    */
   pulseAskedAt?: string;
+  /** §17 round 30: when the user pinned it to the top of its project. Additive; absent = not pinned. */
+  pinnedAt?: string;
+  /** §17 round 30: the session whose `start_session` created this one. Absent = the user started it. */
+  startedBy?: string;
+  /** §17 round 30: sessions this one handed work to with `send_to_session` (what lets
+   *  `session_status` answer for them). Additive; absent = none. */
+  sentTo?: string[];
 }
 
 function readJson<T>(file: string, fallback: T): T {

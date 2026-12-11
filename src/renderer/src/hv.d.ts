@@ -326,6 +326,12 @@ interface SessionMeta {
   lastUsedAt?: string;
   /** §34: when the session pulse was SHOWN. Absent = never asked; strict once, ever. */
   pulseAskedAt?: string;
+  /** §17 round 30: pinned to the top of its project. Mirror of the main-side field. */
+  pinnedAt?: string;
+  /** §17 round 30: the session whose `start_session` created this one. */
+  startedBy?: string;
+  /** §17 round 30: sessions this one sent work to. */
+  sentTo?: string[];
 }
 
 /** Round-4: reopened sessions restore tool cards too (intent + result live in

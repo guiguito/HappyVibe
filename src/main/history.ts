@@ -196,6 +196,17 @@ export function contextItems(jsonl: string | null | undefined): RestoreItem[] {
   return itemsOf(path.slice(from), path);
 }
 
+/** Round 30: every visible item, earlier half then in-context half. */
+export function allItems(jsonl: string | null | undefined): RestoreItem[] {
+  return [...earlierItems(jsonl), ...contextItems(jsonl)];
+}
+
+/** Round 30: the session's first user message (what an empty rename falls back to). */
+export function firstUserText(jsonl: string | null | undefined): string | null {
+  const first = allItems(jsonl).find((it) => it.kind === "user");
+  return first && "text" in first && first.text ? first.text : null;
+}
+
 /**
  * Is this session compacted, and how often? Scans lines rather than parsing all
  * of them — this runs on every session open, while earlierItems runs only when

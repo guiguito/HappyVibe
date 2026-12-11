@@ -235,7 +235,10 @@ export function TabStrip({
     if (!editing) return;
     const t = editing.draft.trim();
     setEditing(null);
-    if (t) onRename(editing.tab, t);
+    // §17 round 30: an emptied SESSION name is sent too (main restores the automatic one);
+    // an empty terminal name still means "never mind".
+    const sid = sessionOf(editing.tab);
+    if (t ? true : sid !== null && sessionTitleFor(sid) !== "") onRename(editing.tab, t);
   };
 
   /**
