@@ -3674,7 +3674,15 @@ export function registerIpc(
     // had no answer. endSession also captures the final stats the §19 ledger
     // reads, so an archived session's spend is recorded rather than lost.
     if (archived && manager.get(sessionId)) await endSession(sessionId);
-    index.update(sessionId, { archived });
+    // §17 round 30: archiving unpins (deleting removes the record, pin and all).
+    index.update(sessionId, archived ? { archived, pinnedAt: undefined } : { archived });
+    sessionsChanged();
+  });
+
+  // §17 round 30: pin to the top of its project, or unpin. Not a use: lastUsedAt is untouched.
+  ipcMain.handle("hv:pin-session", (_e, sessionId: string, pinned: boolean) => {
+    if (!index.get(sessionId)) return;
+    index.update(sessionId, { pinnedAt: pinned ? new Date().toISOString() : undefined });
     sessionsChanged();
   });
 

@@ -19,6 +19,8 @@ export interface SessionLike {
   updatedAt: string;
   /** Set when the user opens or prompts the session; absent before it existed. */
   lastUsedAt?: string;
+  /** §17 round 30: when it was pinned to the top of its project. */
+  pinnedAt?: string;
 }
 
 /**
@@ -53,6 +55,9 @@ export const lastUsed = (s: Pick<SessionLike, "updatedAt" | "lastUsedAt">): stri
  */
 export function bySidebarOrder(live: ReadonlySet<string>): (a: SessionLike, b: SessionLike) => number {
   return (a, b) => {
+    // §17 round 30: pinned first, newest pin first — above even a live session.
+    if (!!a.pinnedAt !== !!b.pinnedAt) return a.pinnedAt ? -1 : 1;
+    if (a.pinnedAt && b.pinnedAt) return b.pinnedAt.localeCompare(a.pinnedAt);
     const al = live.has(a.id);
     const bl = live.has(b.id);
     if (al !== bl) return al ? -1 : 1;
@@ -77,4 +82,9 @@ export function holdOrder<T extends { id: string }>(sorted: readonly T[], frozen
   const fresh = sorted.filter((s) => !rank.has(s.id));
   const held = sorted.filter((s) => rank.has(s.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
   return [...fresh, ...held];
+}
+
+/** §17 round 30: what a FOLDED project still shows — its pinned sessions, in order. */
+export function visibleWhenFolded<T extends Pick<SessionLike, "pinnedAt">>(sorted: readonly T[]): T[] {
+  return sorted.filter((s) => !!s.pinnedAt);
 }

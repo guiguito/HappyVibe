@@ -10,7 +10,7 @@ import type { SessionStatus } from "../App";
 import { workspaceEmoji } from "../workspaceEmoji";
 import { MenuItem } from "./MenuItem";
 import { HowItWorks } from "./HowItWorks";
-import { bySidebarOrder, holdOrder, lastUsed } from "../sessionOrder";
+import { bySidebarOrder, holdOrder, lastUsed, visibleWhenFolded } from "../sessionOrder";
 import { AUTO, fractionFor, isSized, readSplit, writeSplit } from "../sidebarSplit";
 import { BrandLogo } from "./BrandLogo";
 
@@ -1364,6 +1364,17 @@ export function Sidebar({
                     {wsSessions.map(renderSession)}
                   </div>
                 )}
+                {/* §17 round 30: a folded project still shows its pinned sessions — its
+                    own and its worktrees' — so folding never hides the ones you chose. */}
+                {isCollapsed && (() => {
+                  const roots = new Set([ws, ...(worktrees?.[ws] ?? []).map((w) => w.path)]);
+                  const pinned = visibleWhenFolded(holdOrder(sessions
+                    .filter((s) => roots.has(s.workspaceId) && visible(s))
+                    .sort(bySidebarOrder(live)), heldOrder));
+                  return pinned.length > 0 && (
+                    <div ref={sessionListRef(ws)} className="ml-3 flex flex-col gap-0.5">{pinned.map(renderSession)}</div>
+                  );
+                })()}
                 {/* §29 worktrees — a second copy of this project on its own
                     branch. Absent entirely when there are none (§20: nothing
                     empty is drawn), and shown even while the project row is

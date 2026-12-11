@@ -841,6 +841,8 @@ interface HvApi {
   /** §26: the live agent terminals this session owns. Empty ⇒ no confirm. */
   sessionTerminals(sessionId: string): Promise<Array<{ id: string; title: string }>>;
   renameSession(sessionId: string, title: string): Promise<void>;
+  /** §17 round 30: pin to the top of its project, or unpin. */
+  pinSession(sessionId: string, pinned: boolean): Promise<void>;
   archiveSession(sessionId: string, archived: boolean): Promise<void>;
   promptSession(
     sessionId: string,
