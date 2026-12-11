@@ -23,6 +23,18 @@ describe("guardDecision", () => {
     expect(d.reason).toMatch(/outside the boundary/);
   });
 
+  // GUI-found (tintinweb 0.26.3 bump, 2026-12-11): a workflow's `agent({schema})` child answers through
+  // upstream's StructuredOutput tool; refusing it made every read-only schema child return null.
+  // The name is read from upstream, so a rename fails here, not in a user's workflow.
+  it("a schema child may hand its answer back through upstream's StructuredOutput, inside any boundary", async () => {
+    const { STRUCTURED_OUTPUT_TOOL_NAME } = await import("../pi-runtime/node_modules/@tintinweb/pi-subagents/src/structured-output");
+    const d = guardDecision({ ...base, tool: STRUCTURED_OUTPUT_TOOL_NAME, input: { lineCount: 150 }, boundary: READ_ONLY });
+    expect(d.action).toBe("allow");
+    // An explicit deny rule still wins: it is safe by default, not unblockable.
+    const deny = parseRulesFile(JSON.stringify({ global: [{ layer: "tool", pattern: STRUCTURED_OUTPUT_TOOL_NAME, action: "deny" }], workspaces: {} }));
+    expect(guardDecision({ ...base, rules: deny, tool: STRUCTURED_OUTPUT_TOOL_NAME, input: {}, boundary: READ_ONLY }).action).toBe("deny");
+  });
+
   it("the boundary holds under bypass too — bypass skips prompts, not the approved reach", () => {
     expect(guardDecision({ ...base, bypass: true, tool: "bash", input: { command: "ls" }, boundary: READ_ONLY }).action).toBe("deny");
   });

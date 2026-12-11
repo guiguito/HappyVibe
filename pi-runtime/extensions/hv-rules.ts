@@ -137,7 +137,11 @@ export const SAFE_TOOLS = new Set([
   // user approved, so it cannot widen what the child may do; a result read is a read. Both are
   // audited like any other call. `get_subagent_result` with `wait: true` is refused earlier, by
   // the never-block rule (isResultWait), before this set is ever consulted.
-  "steer_subagent", "get_subagent_result"]);
+  "steer_subagent", "get_subagent_result",
+  // §12: tintinweb gives a child spawned with a `schema` (a workflow's `agent({schema})`) this tool
+  // to hand its answer back. It only fills an in-memory capture — no file, shell or network — and
+  // without it every schema child of a read-only agent is refused at the end and returns null.
+  "StructuredOutput"]);
 
 /**
  * pi-subagents' parent-blocking wait tool, under EVERY name it has shipped under.

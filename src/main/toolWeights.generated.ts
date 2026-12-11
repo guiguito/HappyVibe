@@ -17,7 +17,7 @@ export const TOOL_WEIGHTS = {
     "intent": 1008,
     "mcp": 0,
     "askUser": 365,
-    "workflows": 6464,
+    "workflows": 6882,
     "images": 153
   },
   "core": {

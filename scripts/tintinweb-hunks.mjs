@@ -1,5 +1,5 @@
 /**
- * The hunks of HappyVibe's owned patch to @tintinweb/pi-subagents 0.23.1 (PRD §3 2026-09-26;
+ * The hunks of HappyVibe's owned patch to @tintinweb/pi-subagents 0.26.3 (PRD §3 2026-09-26;
  * spec: Notion "tintinweb/pi-subagents — evaluation & migration plan" §3.4). Anchors are copied
  * verbatim from the pinned version; a pin bump that moves one fails `npm ci` loudly.
  *
@@ -8,7 +8,7 @@
  *  P3  the host's child policy decides what loads, who is being built, and what is refused
  *  P4  a project's own subagents.json is never read under HappyVibe
  *  P5  workflow gate commands never run; saved workflows only from the agent dir
- *  P6  a workflow-stop verb plus workflow progress/settled events on the bus (steer is upstream's since 0.22.1)
+ *  P6  a workflow-stop verb plus workflow progress on the bus (steer is upstream's since 0.22.1; settled since 0.26.2)
  */
 export const HUNKS = [
   {
@@ -160,23 +160,29 @@ const hvChildPolicy = (): undefined | { extensionPaths(): string[]; skillPaths()
   {
     id: "P6-handle",
     file: "src/cross-extension-rpc.ts",
-    find: `  unsubSteer: () => void;
+    find: `  unsubWorkflowList: () => void;
 }`,
-    replace: `  unsubSteer: () => void;
+    replace: `  unsubWorkflowList: () => void;
   unsubWorkflowStop: () => void; // hv-patch:P6-handle
 }`,
   },
   {
     id: "P6-control",
     file: "src/cross-extension-rpc.ts",
-    find: `  return { unsubPing, unsubSpawn, unsubStop, unsubConsume, unsubSteer };`,
+    find: `  return {
+    unsubPing, unsubSpawn, unsubStop, unsubConsume, unsubSteer, unsubGet, unsubList,
+    unsubWorkflowGet, unsubWorkflowList,
+  };`,
     replace: `  // hv-patch:P6-control — stop a workflow run (the TUI menu was the only way).
   const unsubWorkflowStop = handleRpc<{ requestId: string; runId: string }>(
     events, "subagents:rpc:workflow-stop", ({ runId }) => {
       if (!manager.stopWorkflow?.(runId)) throw new Error("Workflow is not running");
     },
   );
-  return { unsubPing, unsubSpawn, unsubStop, unsubConsume, unsubSteer, unsubWorkflowStop };`,
+  return {
+    unsubPing, unsubSpawn, unsubStop, unsubConsume, unsubSteer, unsubGet, unsubList,
+    unsubWorkflowGet, unsubWorkflowList, unsubWorkflowStop,
+  };`,
   },
   {
     id: "P6-facade",
@@ -194,20 +200,16 @@ const hvChildPolicy = (): undefined | { extensionPaths(): string[]; skillPaths()
 `,
   },
   {
-    // A SubagentWorkflow TOOL call writes no session entry while it runs, and its children emit no bus
-    // events (measured, docs/validation/tw1.md) — so the only live progress is this in-memory callback.
+    // A SubagentWorkflow TOOL call writes no session entry while it runs; upstream (0.26.2) keeps
+    // per-agent progress OFF the bus (pull-only `rpc:workflow_get`), so push the batch ourselves.
+    // In-process listener, one card fold per batch — cheap, unlike the TUI repaint upstream avoids.
     id: "P6-progress",
     file: "src/index.ts",
-    find: `        onProgress: entries => updateWorkflowProgressBatch(task, entries),`,
-    replace: `        onProgress: entries => { updateWorkflowProgressBatch(task, entries); pi.events.emit("subagents:workflow-progress", { runId: task.id, entries }); }, // hv-patch:P6-progress`,
-  },
-  {
-    // The workflow TOOL path's completion is otherwise visible only as a model-facing
-    // notification; the host needs it on the bus to end the run's busy state and card.
-    id: "P6-settled",
-    file: "src/index.ts",
-    find: `      void runWorkflowTask(ctx, task).then(() => notifyWorkflowFinished(task));`,
-    replace: `      void runWorkflowTask(ctx, task).then(() => { pi.events.emit("subagents:workflow-settled", { runId: task.id, status: task.status }); notifyWorkflowFinished(task); }); // hv-patch:P6-settled`,
+    find: `          updateWorkflowProgressBatch(task, entries);
+          workflowCards.request(task.id);`,
+    replace: `          updateWorkflowProgressBatch(task, entries);
+          pi.events.emit("subagents:workflow-progress", { runId: task.id, entries }); // hv-patch:P6-progress
+          workflowCards.request(task.id);`,
   },
   {
     id: "P6-teardown",

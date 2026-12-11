@@ -19,7 +19,7 @@ const INDEX = src("index.ts");
 describe("the package", () => {
   it("is the pinned version, with the entry spawn.ts loads", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(PKG, "package.json"), "utf8"));
-    expect(pkg.version).toBe("0.23.1");
+    expect(pkg.version).toBe("0.26.3");
     expect(fs.existsSync(path.join(RT, TW_RELPATH))).toBe(true);
   });
 
@@ -44,14 +44,18 @@ describe("the four tools the gate, the plan clamp and the cards name", () => {
 });
 
 describe("the lifecycle the relay and the busy gate listen to", () => {
-  it("started / completed / failed, emitted for TOP-LEVEL agents only", () => {
-    for (const ev of ["subagents:started", "subagents:completed", "subagents:failed"]) expect(INDEX, ev).toContain(`pi.events.emit("${ev}"`);
-    // A workflow's children must not raise run cards of their own (they report through the workflow).
-    expect(INDEX).toMatch(/new AgentManager\(\(record\) => \{[\s\S]{0,400}if \(!isTopLevelAgent\(record\)\) return;/);
+  // 0.26.2 (#442) deliberately widened these to EVERY agent, owned ones marked `parentAgentId` /
+  // `workflowId`. The relay drops those (hv-tw-relay.ts, pinned in hv-tw-relay.test.ts) so a
+  // workflow's or a nested agent's children raise no run cards of their own.
+  it("started / completed / failed carry the SubagentInfo the relay filters on", () => {
+    expect(INDEX).toContain('pi.events.emit(isError ? "subagents:failed" : "subagents:completed", toSubagentInfo(record));');
+    expect(INDEX).toContain('pi.events.emit("subagents:started", toSubagentInfo(record));');
+    expect(INDEX).toMatch(/const info = toSubagentInfo\(record\);\s+pi\.events\.emit\("subagents:created", info\);\s+pi\.events\.emit\("subagents:started", info\);/);
+    expect(src("subagent-info.ts")).toMatch(/parentAgentId\?: string;[\s\S]{0,200}workflowId\?: string;/);
   });
 
   it("completed carries the FULL result — the delivery repair reads it (decision 4)", () => {
-    expect(INDEX).toMatch(/result: record\.result/);
+    expect(src("subagent-info.ts")).toMatch(/\{ result: record\.result \}/);
   });
 
   it("the notification the model reads is `subagent-notification`, truncated with the pointer we match", () => {
@@ -72,7 +76,10 @@ describe("the lifecycle the relay and the busy gate listen to", () => {
   });
 
   it("the stop verb STOP drives", () => {
-    expect(src("cross-extension-rpc.ts")).toContain('"subagents:rpc:stop", ({ agentId })');
+    // 0.26.2: the reply waits for the tree to settle, default 5 s — inside twRpc's 10 s timeout.
+    const rpc = src("cross-extension-rpc.ts");
+    expect(rpc).toContain('"subagents:rpc:stop", async ({ agentId, settleTimeoutMs })');
+    expect(Number(/const STOP_SETTLE_TIMEOUT_MS = ([\d_]+)/.exec(rpc)?.[1].replace(/_/g, ""))).toBeLessThan(10_000);
   });
 });
 

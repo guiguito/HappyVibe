@@ -1021,7 +1021,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_result", async (event) => {
     // §12 (2026-09-26): a workflow runs in the background; its id first appears here. Announced
     // as a `started` run so the busy gate, the run rail and STOP cover it like any delegation;
-    // P6-settled ends it (hv-tw-relay.ts).
+    // upstream's `subagents:workflow_settled` ends it (hv-tw-relay.ts).
     if (event.toolName === WORKFLOW_TOOL) {
       const taskId = (event as { details?: { taskId?: unknown } }).details?.taskId;
       if (typeof taskId === "string" && taskId) {

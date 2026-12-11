@@ -30,10 +30,19 @@ describe("twNotify", () => {
   it("workflow progress carries its entries", () => {
     expect(twNotify("subagents:workflow-progress", { runId: "wf_1", entries: [{ index: 0 }] })).toEqual({ stage: "workflow-progress", runId: "wf_1", entries: [{ index: 0 }] });
   });
+  // Upstream's own event since 0.26.2 (P6-settled retired): a WorkflowInfo, keyed `id`.
   it("a workflow settling is a `complete`, and killed reads as interrupted", () => {
-    expect(twNotify("subagents:workflow-settled", { runId: "wf_1", status: "completed" })).toEqual({ stage: "complete", runId: "wf_1", agent: "workflow", status: "success" });
-    expect(twNotify("subagents:workflow-settled", { runId: "wf_1", status: "killed" })!.status).toBe("interrupted");
-    expect(twNotify("subagents:workflow-settled", { runId: "wf_1", status: "failed" })!.status).toBe("error");
+    expect(twNotify("subagents:workflow_settled", { id: "wf_1", status: "completed" })).toEqual({ stage: "complete", runId: "wf_1", agent: "workflow", status: "success" });
+    expect(twNotify("subagents:workflow_settled", { id: "wf_1", status: "killed" })!.status).toBe("interrupted");
+    expect(twNotify("subagents:workflow_settled", { id: "wf_1", status: "failed" })!.status).toBe("error");
+  });
+  // Since 0.26.2 nested and workflow children fire the lifecycle events too; their parent owns them.
+  it("a nested or workflow child's lifecycle is not a run of its own", () => {
+    for (const ev of ["subagents:started", "subagents:completed", "subagents:failed"]) {
+      expect(twNotify(ev, { ...COMPLETED, parentAgentId: "a1" })).toBeNull();
+      expect(twNotify(ev, { ...COMPLETED, workflowId: "wf_1" })).toBeNull();
+    }
+    expect(twNotify("subagents:completed", COMPLETED)).not.toBeNull();
   });
   it("ignores what main does not need, and anything without an id", () => {
     expect(twNotify("subagents:created", STARTED)).toBeNull();
