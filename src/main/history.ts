@@ -23,7 +23,7 @@
  * returns) still holds removed messages; `filterMessages` below drops them.
  */
 
-import { restoreItems, type RawMessage, type RestoreItem } from "./restore";
+import { messageText, restoreItems, type RawMessage, type RestoreItem } from "./restore";
 import { filterMessages, type AgentMessage, type MarkKey } from "../../pi-runtime/extensions/hv-context";
 
 /** The bridge's marks entry type (happyvibe-bridge.ts CONTEXT_MARKS_TYPE). */
@@ -218,6 +218,29 @@ export function sessionDigest(jsonl: string | null | undefined): string {
   const first = texts.find((t) => t.kind === "user") ?? texts[0];
   const tail = texts.slice(-6).filter((t) => t !== first);
   return [first.text.slice(0, 500), ...tail.map((t) => `${t.kind === "user" ? "User" : "Agent"}: ${t.text.slice(0, 600)}`)].join("\n\n");
+}
+
+/**
+ * Round 30: the last assistant message's text (what `session_status` reports), and the error
+ * it ended with when Pi stopped on one (`stopReason: "error"` + `errorMessage`).
+ */
+export function lastAssistantText(jsonl: string | null | undefined): { text: string | null; error?: string } {
+  const path = leafPath(parseEntries(jsonl));
+  for (let i = path.length - 1; i >= 0; i--) {
+    const m = path[i]!.message as (RawMessage & { stopReason?: string; errorMessage?: string }) | undefined;
+    if (path[i]!.type !== "message" || m?.role !== "assistant") continue;
+    const text = messageText(m.content).trim() || null;
+    return m.stopReason === "error" && m.errorMessage ? { text, error: m.errorMessage } : { text };
+  }
+  return { text: null };
+}
+
+/** Round 30: user and assistant text, for `find_sessions`' content search. */
+export function entriesText(jsonl: string | null | undefined): string {
+  return allItems(jsonl)
+    .map((it) => (it.kind === "user" || it.kind === "assistant" ? it.text : ""))
+    .filter(Boolean)
+    .join("\n");
 }
 
 /**

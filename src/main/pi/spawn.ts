@@ -96,7 +96,7 @@ export interface PiSpawnOptions {
       and §26's grouped Terminal entry), resolved at spawn → HV_BUILTINS (same
       pattern as HV_BYPASS). The keys are listed EXPLICITLY below, so a new
       toggle that is not added there never reaches the bridge. */
-  builtinTools?: { plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; mcp: boolean; subagents: boolean; workflows: boolean; skills: boolean; coreOff: string[] };
+  builtinTools?: { plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; sessions: boolean; mcp: boolean; subagents: boolean; workflows: boolean; skills: boolean; coreOff: string[] };
   /** §33: the global memory scope's directory → HV_MEMORY_GLOBAL_DIR. Absent when the Memory
       built-in is off (and always for the utility client), and then the bridge registers no
       memory tool and injects nothing — off costs 0. */
@@ -314,6 +314,8 @@ export function resolvePiSpawn(
             memory: opts.builtinTools.memory,
             memoryAppend: opts.builtinTools.memoryAppend,
             schedules: opts.builtinTools.schedules,
+            // §17 round 30: the eight session tools (off for a session a session tool started).
+            sessions: opts.builtinTools.sessions,
             mcp: opts.builtinTools.mcp,
             subagents: opts.builtinTools.subagents,
             workflows: opts.builtinTools.workflows,
