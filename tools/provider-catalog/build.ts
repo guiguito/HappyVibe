@@ -17,9 +17,8 @@
  *   2. zero models                 → a provider with no catalog (radius)
  *   3. more than one env var       → multi-field cloud, PRD-deferred
  *                                    (amazon-bedrock, cloudflare x2, google-vertex)
- *      ...except `anthropic`, which declares three env vars because it also
- *      accepts OAuth/auth tokens; it is one of the featured five and its key
- *      input has always meant ANTHROPIC_API_KEY.
+ *      ...except the ids in ENV_VAR_PIN: one key read under several names
+ *      (anthropic's auth tokens, Qwen Token Plan's per-plan names).
  *   4. no resolvable base URL      → needs a resource/deployment URL we do not
  *                                    collect (azure-openai-responses)
  *
@@ -62,8 +61,19 @@ const OAUTH_NOT_ENABLED: Record<string, string> = {
   // the contract test fails on any flow that is neither offered nor listed.
 };
 
-/** anthropic declares three env vars; its key input has always meant this one. */
-const ENV_VAR_PIN: Record<string, string> = { anthropic: "ANTHROPIC_API_KEY" };
+/**
+ * One key read under several names, pinned to the name the row has always written. anthropic also
+ * accepts OAuth/auth tokens. Qwen Token Plan (Pi 1.6) reads a per-plan name first, then the shared
+ * one, which "still works" upstream: pinning the shared name keeps every stored key working and
+ * keeps one row per region. The contract test fails if a pinned name stops being read.
+ */
+const ENV_VAR_PIN: Record<string, string> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  "qwen-token-plan": "QWEN_TOKEN_PLAN_API_KEY",
+  "qwen-token-plan-individual": "QWEN_TOKEN_PLAN_API_KEY",
+  "qwen-token-plan-cn": "QWEN_TOKEN_PLAN_CN_API_KEY",
+  "qwen-token-plan-individual-cn": "QWEN_TOKEN_PLAN_CN_API_KEY",
+};
 
 interface Row {
   id: string;
@@ -130,10 +140,14 @@ async function main(): Promise<void> {
   const probe = JSON.parse(fs.readFileSync(path.join(ROOT, "tools/provider-catalog/image-probe.json"), "utf8"));
   const imageModels = offeredImageModels(getBuiltinImageModels("openrouter"), probe);
 
-  const { builtinProviders } = (await import(PI_AI_PROVIDERS)) as {
+  const { builtinProviders, googleAiUltraProvider } = (await import(PI_AI_PROVIDERS)) as {
     builtinProviders: () => Array<Record<string, never>>;
+    googleAiUltraProvider: (client: unknown) => Record<string, never>;
   };
-  const providers = builtinProviders() as unknown as Array<{
+  // The list the Pi CLI we spawn builds (model-runtime): builtinProviders() leaves out google-ai-ultra,
+  // which needs an app's Google client, and Pi's CLI adds it with its own. The client is read only at
+  // sign-in, so any value gives the same metadata. tests/provider-catalog.test.ts pins the CLI's list.
+  const providers = [...builtinProviders(), googleAiUltraProvider({})] as unknown as Array<{
     id: string;
     name?: string;
     baseUrl?: string;
