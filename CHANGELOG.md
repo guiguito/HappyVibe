@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-Runtime: Pi 1.9.1 · sub-agents 0.23.1
+Runtime: Pi 1.9.1 · sub-agents 0.26.3
 
 ## [0.2.0] — 2026-10-25
 

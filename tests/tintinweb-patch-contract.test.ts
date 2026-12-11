@@ -114,12 +114,27 @@ describe("placement — the parts that sit behind a worker or the bus", () => {
     expect(idx).toMatch(/rpcHandle\?\.unsubWorkflowStop\(\);/);
   });
 
-  it("P6-settled: a workflow tool run announces its end on the bus, before the model's notification", () => {
-    expect(src("index.ts")).toMatch(/runWorkflowTask\(ctx, task\)\.then\(\(\) => \{ pi\.events\.emit\("subagents:workflow-settled", \{ runId: task\.id, status: task\.status \}\); notifyWorkflowFinished\(task\); \}\)/);
+  // P6-settled retired at 0.26.2: upstream announces the end itself, on both launch paths. The relay
+  // reads `id` and `status` off it (hv-tw-relay.ts), so pin those and the order before the model's notice.
+  it("upstream announces a workflow's end on the bus, with its id and status, before the model hears", () => {
+    const idx = src("index.ts");
+    expect(idx).toMatch(/announce\("subagents:workflow_settled", \(\) => \(\{ \.\.\.toWorkflowInfo\(task\)/);
+    expect(src("workflow-info.ts")).toMatch(/return \{\s+id: task\.id,[\s\S]{0,120}status: task\.status,/);
+    expect(idx).toMatch(/trackWorkflowRun\(runWorkflowTask\(ctx, task\)\.then\(\(\) => notifyWorkflowFinished\(task\)\)\)/);
+    expect(idx).not.toMatch(/"subagents:workflow-settled"/);
   });
 
   it("P6-progress: the workflow runtime's progress is forwarded on the bus", () => {
-    expect(src("index.ts")).toMatch(/onProgress: entries => \{ updateWorkflowProgressBatch\(task, entries\); pi\.events\.emit\("subagents:workflow-progress", \{ runId: task\.id, entries \}\); \}/);
+    expect(src("index.ts")).toMatch(/updateWorkflowProgressBatch\(task, entries\);\s+pi\.events\.emit\("subagents:workflow-progress", \{ runId: task\.id, entries \}\); \/\/ hv-patch:P6-progress/);
+  });
+
+  // Since 0.26.2 nested and workflow children fire the lifecycle events; the relay drops them by
+  // these two fields. A rename upstream would turn every child into a phantom run.
+  it("lifecycle events mark a nested child `parentAgentId` and a workflow child `workflowId`", () => {
+    const info = src("subagent-info.ts");
+    expect(info).toMatch(/parentAgentId\?: string;/);
+    expect(info).toMatch(/workflowId\?: string;/);
+    expect(src("index.ts")).toMatch(/pi\.events\.emit\(isError \? "subagents:failed" : "subagents:completed", toSubagentInfo\(record\)\)/);
   });
 
   it("the P3 child policy and the child-spawn getter use the symbols hv-child-policy.ts exports", async () => {
