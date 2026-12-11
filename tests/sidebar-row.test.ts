@@ -59,11 +59,32 @@ describe("the resting row shows an age", () => {
     // A second moving thing in one row is noise, not information. A8
     // (2026-09-10) widened this: `busy` is now its own state, so a session
     // whose agent is mid-turn hides its age even before main reports a status.
-    expect(SRC).toMatch(/\{!status && !busy && \(/);
+    // §17 round 30: the age now sits in the pinned-mark ternary's else branch.
+    expect(SRC).toMatch(/(\{|: )!status && !busy && \(/);
   });
 
   it("the age hides on hover and the trash appears — one slot, never both", () => {
     expect(SRC).toContain("group-hover:hidden");
     expect(SRC).toContain("hidden group-hover:block");
+  });
+});
+
+describe("§17 round 30 — pins and the started glyph", () => {
+  const TABS = fs.readFileSync(path.join(import.meta.dirname, "..", "src", "renderer", "src", "components", "TabStrip.tsx"), "utf8");
+  it("the row offers pin beside the trash, one copy record for both surfaces", () => {
+    expect(SRC).toContain("export const PIN_COPY");
+    expect(SRC).toMatch(/aria-label=\{session\.pinnedAt \? PIN_COPY\.unpin : PIN_COPY\.pin\}/);
+    expect(SRC).toContain("<TrashIcon />"); // still exactly the one destructive affordance
+  });
+  it("a pinned row shows the pin mark where the age would be", () => {
+    expect(SRC).toMatch(/session\.pinnedAt \? \(\s*<span[^>]*title=\{PIN_COPY\.mark\}/);
+  });
+  it("a started session carries its glyph", () => {
+    expect(SRC).toContain("session.startedBy &&");
+    expect(SRC).toContain("Started by ");
+  });
+  it("the tab menu pins and unpins", () => {
+    expect(TABS).toContain("PIN_COPY.pin");
+    expect(TABS).toContain("PIN_COPY.unpin");
   });
 });

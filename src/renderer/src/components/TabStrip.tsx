@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PIN_COPY } from "./Sidebar";
 import { MenuItem } from "./MenuItem";
 import { basename, browserOf, sessionOf, terminalOf, type Pane, type TabId } from "../tabs";
 
@@ -126,6 +127,8 @@ export function TabStrip({
   onRepeatOnSchedule,
   onExportHtml,
   onDuplicate,
+  onPin,
+  isPinned,
   canDuplicate,
   onMoveToWindow,
   canMoveToWindow,
@@ -165,6 +168,9 @@ export function TabStrip({
   onExportHtml?: (sessionId: string) => void;
   /** §17 round 28: copy this session into a new one, in a new tab. */
   onDuplicate?: (sessionId: string) => void;
+  /** §17 round 30: pin to the top of its project, or unpin. */
+  onPin?: (sessionId: string, pinned: boolean) => void;
+  isPinned?: (sessionId: string) => boolean;
   /** False while the session is working — a mid-turn copy would be half a turn (main refuses too). */
   canDuplicate?: (sessionId: string) => boolean;
   /** §7 round 23: hand this tab to a brand-new window, or to a named one. */
@@ -494,6 +500,22 @@ export function TabStrip({
               >
                 <DownloadGlyph />
                 Export as HTML…
+              </button>
+            )}
+            {/* §17 round 30: pin or unpin — the sidebar row's hover pin, reachable from the tab. */}
+            {onPin && sessionOf(menu.tab) && (
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  const sid = sessionOf(menu.tab)!;
+                  onPin(sid, !isPinned?.(sid));
+                  setMenu(null);
+                }}
+                className={menuItem}
+              >
+                <span aria-hidden className="w-3.5 text-center text-[11px] leading-none">📌</span>
+                {isPinned?.(sessionOf(menu.tab)!) ? PIN_COPY.unpin : PIN_COPY.pin}
               </button>
             )}
             {/* §17 round 28. Same onMouseDown rule as its neighbours; a disabled

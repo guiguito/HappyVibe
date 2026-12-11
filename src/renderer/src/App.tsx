@@ -3720,6 +3720,7 @@ export default function App(): React.JSX.Element {
         onNewSession={newSession}
         onSelectSession={selectSession}
         onRenameSession={(id, title) => window.hv.renameSession(id, title)}
+        onPinSession={(id, pinned) => void window.hv.pinSession(id, pinned).catch(surface)}
         onArchiveSession={(id, archived) => window.hv.archiveSession(id, archived)}
         onDeleteSession={async (id) => {
           // §26: the terminals this session started outlive it unless the user
@@ -4010,6 +4011,8 @@ export default function App(): React.JSX.Element {
                     onExportHtml={exportSessionHtml}
                     onDuplicate={(sid) => void duplicateSession(sid)}
                     canDuplicate={(sid) => !busy[sid]}
+                    isPinned={(sid) => !!sessions.find((x) => x.id === sid)?.pinnedAt}
+                    onPin={(sid, pinned) => void window.hv.pinSession(sid, pinned).catch(surface)}
                     onRename={(tab, title) => {
                       // §7 round 12: a chat tab renames the SESSION — the
                       // sidebar row changes with it, because it is the

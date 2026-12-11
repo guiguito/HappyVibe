@@ -525,6 +525,18 @@ function BuiltinToolsIcon(): React.JSX.Element {
   );
 }
 
+/** §17 round 30: the pin's words, read by the row AND the tab menu so they never differ. */
+export const PIN_COPY = { pin: "Pin to top", unpin: "Unpin", mark: "Pinned" } as const;
+
+function PinIcon(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 17v5" />
+      <path d="M9 3h6l-1 7 4 3v2H6v-2l4-3z" />
+    </svg>
+  );
+}
+
 function TrashIcon(): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -548,8 +560,14 @@ function SessionRow({
   onSelect,
   onRename,
   onDelete,
+  onPin,
+  startedByTitle,
 }: {
   session: SessionMeta;
+  /** §17 round 30: pin (true) or unpin (false). */
+  onPin: (pinned: boolean) => void;
+  /** §17 round 30: the starter's title when a session tool started this one; null once it is gone. */
+  startedByTitle?: string | null;
   status: SessionStatus | undefined;
   /** Unanswered permission prompts (B4) — attention badge. */
   pending: number;
@@ -623,6 +641,12 @@ function SessionRow({
           🕰
         </span>
       )}
+      {/* §17 round 30: another session started this one. */}
+      {session.startedBy && (
+        <span className="text-[11px] leading-none shrink-0 text-ink-soft" title={`Started by ${startedByTitle ?? "a deleted session"}`} aria-label="started by a session">
+          ↳
+        </span>
+      )}
       {editing ? (
         <input
           autoFocus
@@ -664,11 +688,30 @@ function SessionRow({
          * pulsing, and a second moving thing in one row is noise.
          */
         <span className="flex items-center shrink-0">
-          {!status && !busy && (
+          {/* §17 round 30: a pinned row shows its pin at rest, where the age would be. */}
+          {session.pinnedAt ? (
+            <span className="text-[10px] leading-none group-hover:hidden" title={PIN_COPY.mark} aria-label={PIN_COPY.mark}>
+              📌
+            </span>
+          ) : !status && !busy && (
             <span className="text-[10px] tabular-nums text-ink-soft/70 group-hover:hidden" title={new Date(lastUsed(session)).toLocaleString()}>
               {timeago(Date.parse(lastUsed(session)))}
             </span>
           )}
+          {/* §17 round 30: a second hover icon. Round 15 cut the row to one because archive and
+              delete were ONE decision; pinning is a different one. */}
+          <button
+            type="button"
+            title={session.pinnedAt ? PIN_COPY.unpin : PIN_COPY.pin}
+            aria-label={session.pinnedAt ? PIN_COPY.unpin : PIN_COPY.pin}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPin(!session.pinnedAt);
+            }}
+            className={`hidden group-hover:block cursor-pointer px-0.5 ${session.pinnedAt ? "text-tangerine" : "text-ink-soft hover:text-ink"}`}
+          >
+            <PinIcon />
+          </button>
           <button
             type="button"
             title="Archive or delete this session"
@@ -718,6 +761,7 @@ export function Sidebar({
   onNewSession,
   onSelectSession,
   onRenameSession,
+  onPinSession,
   onArchiveSession,
   onDeleteSession,
   settingsOpen,
@@ -811,6 +855,8 @@ export function Sidebar({
   onNewSession: (ws: string) => void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
+  /** §17 round 30: pin a session to the top of its project, or unpin it. */
+  onPinSession: (id: string, pinned: boolean) => void;
   onArchiveSession: (id: string, archived: boolean) => void;
   /** V2.C2: permanent delete (confirmed in-sidebar before this fires). */
   onDeleteSession: (id: string) => void;
@@ -971,6 +1017,8 @@ export function Sidebar({
       onSelect={() => onSelectSession(s.id)}
       onRename={(title) => onRenameSession(s.id, title)}
       onDelete={() => setConfirmDelete(s)}
+      onPin={(pinned) => onPinSession(s.id, pinned)}
+      startedByTitle={s.startedBy ? (sessions.find((x) => x.id === s.startedBy)?.title ?? null) : undefined}
     />
   );
 
