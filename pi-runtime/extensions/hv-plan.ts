@@ -175,7 +175,7 @@ export function planSlug(body: string): string {
 // — approving one is approving code — so planning blocks it outright; a single read-only
 // `Agent` delegation stays available below, which is what exploration needs.
 // §13 round 27: generate_image writes a file and spends money — blocked while planning (and in read-only runs).
-export const BLOCKED_PLAN_TOOLS = new Set(["edit", "write", "multi_edit", "terminal_run", "browser_click", "browser_type", "browser_evaluate", "SubagentWorkflow", "generate_image"]);
+export const BLOCKED_PLAN_TOOLS = new Set(["edit", "write", "multi_edit", "terminal_run", "browser_click", "browser_type", "browser_evaluate", "SubagentWorkflow", "generate_image", "start_session", "send_to_session"]);
 /** Read-only tools that pass straight through the plan gate. */
 const PLAN_PASS_TOOLS = new Set([
   // §13 (2026-10-05): read-only MCP discovery — finding a tool or listing resources changes nothing.
@@ -207,6 +207,10 @@ const PLAN_PASS_TOOLS = new Set([
   // at what is scheduled. The three WRITERS are deliberately absent: they are
   // side effects and floor-ask is exactly right for them.
   "schedule_list",
+  // §17 round 30: the six session tools that touch no file — reading this project's sessions or
+  // what the sidebar shows. Starting and messaging are BLOCKED above: a planning session must
+  // not escape its clamp by handing work to a normal one.
+  "find_sessions", "open_session", "pin_session", "session_status", "read_session", "rename_session",
   // §32: headless reads of the public web — no cookies, no side effects, and
   // nothing in the workspace is touched. "pass" leaves the verdict alone, so
   // the browser:<host> gate still runs INSIDE plan mode; it only means the

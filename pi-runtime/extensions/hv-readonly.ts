@@ -36,6 +36,8 @@ import { AGENT_SHELL } from "./hv-terminal";
 export const READONLY_BLOCKED: ReadonlySet<string> = new Set([
   "plan_start", "plan_complete", "plan_status_update",
   "schedule_create", "schedule_update", "schedule_delete",
+  // §17 round 30: a run must not start or message sessions — nobody is there to follow them.
+  "start_session", "send_to_session",
 ]);
 
 export function readonlyFromEnv(env: NodeJS.ProcessEnv): boolean {

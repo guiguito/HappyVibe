@@ -11,6 +11,7 @@ import {
 import { checkCommand, hasBackgroundAmpersand, terminalSteerFor, TERMINAL_TOOL_DESCRIPTIONS } from "./hv-terminal";
 import { BROWSER_TOOL_DESCRIPTIONS, browserRuleName, hostOf, isLocalHost, schemeRefusal, wrapUntrusted } from "./hv-browser";
 import { WEB_CAPS, WEB_STEER_LINE, WEB_TOOL_DESCRIPTIONS, WEB_URL_TOOLS, webRefusal } from "./hv-web";
+import { SESSION_PARAM_DESCRIPTIONS as SP, SESSION_TOOL_DESCRIPTIONS, SESSIONS_GUIDANCE } from "./hv-sessions";
 import { IMAGE_TOOL, IMAGE_TOOL_DESCRIPTION, runImageTool } from "./hv-images";
 import { DOCUMENT_TOOL, DOCUMENT_TOOL_DESCRIPTIONS, documentFactsLine, documentReadRefusal, type DocumentFacts } from "./hv-document";
 import { isPiMcpTool, mcpCallInfo, mcpNamespace, PI_MCP_SOURCE, READ_RESOURCE_TOOL, TOOL_SEARCH_LIMIT, TOOL_SEARCH_SOURCE } from "./hv-mcp";
@@ -57,6 +58,16 @@ function summarize(toolName: string, input: Record<string, unknown>): string {
   // Either way it is FACTUAL, never the model's `intent` — the §7 round-1 split.
   if (toolName === "schedule_delete" && typeof input.id === "string") {
     return `schedule ${input.id}`;
+  }
+  // §17 round 30: what you approve is the new session's title and its WHOLE prompt, or the
+  // target and the whole message — never the model's intent. Untruncated: a hidden tail is
+  // exactly where an instruction you would refuse could sit. Main turns a send's id into the
+  // target's title (stampPrompt, sessionTools.ts sessionPermissionSummary).
+  if (toolName === "start_session" && typeof input.title === "string") {
+    return `new session “${input.title}”: ${typeof input.prompt === "string" ? input.prompt : ""}`;
+  }
+  if (toolName === "send_to_session" && typeof input.session === "string") {
+    return `${input.session}: ${typeof input.message === "string" ? input.message : ""}`;
   }
   // §26 + §13's MCP rule: the permission prompt shows what will RUN. `intent` is
   // the model's own words and must never be what a user approves against — so
@@ -898,6 +909,8 @@ export default function (pi: ExtensionAPI) {
     // registered — §26's rule: a prompt must never name a tool the model
     // does not have.
     const webSection = builtins.web ? "\n\n" + WEB_STEER_LINE : "";
+    // §17 round 30: when a session vs a sub-agent — only while the eight tools are registered.
+    const sessionsSection = builtins.sessions ? "\n\n" + SESSIONS_GUIDANCE : "";
     // §33: the policy plus both scope indexes, RE-READ FROM DISK every turn. That is what makes
     // a save or a Memory-page edit live on the very next turn with no respawn — the whole
     // reason the index is a generated file rather than in-bridge state.
@@ -915,7 +928,7 @@ export default function (pi: ExtensionAPI) {
     // session; the memory INDEX changes on every save and the nested section
     // whenever a new subdirectory is touched. Those two used to sit first and
     // last-but-inside, so either one invalidated the whole HappyVibe tail.
-    const injected = sp + agentsSection + readonlySection + planSection + terminalSection + webSection + memorySection + section;
+    const injected = sp + agentsSection + readonlySection + planSection + terminalSection + webSection + sessionsSection + memorySection + section;
     systemText = injected;
     const opts = (event.systemPromptOptions ?? {}) as {
       selectedTools?: unknown[];
@@ -1388,6 +1401,8 @@ export default function (pi: ExtensionAPI) {
             // schedule. Parsing it back out of `summary` would be reading our
             // own prose, and the prompt must show a NAME, not a uuid.
             ...(tool === "schedule_delete" && typeof input.id === "string" ? { scheduleId: input.id } : {}),
+            // §17 round 30: same reason — main names the target session by its title.
+            ...(tool === "send_to_session" && typeof input.session === "string" ? { targetSessionId: input.session } : {}),
             ...(boundary ? { boundary } : {}),
             // §13 (2026-10-05): the server's own claim about the tool, shown as a claim.
             ...(mcp?.hint ? { serverHint: mcp.hint } : {}),
@@ -2461,6 +2476,130 @@ export default function (pi: ExtensionAPI) {
       },
     });
   } // builtins.schedules
+
+  // ── §17 round 30: the session tools — the bridge only carries them ──────
+  //
+  // Same shape as the schedule tools: a blocking `input` envelope, and MAIN owns every rule
+  // (same project only, ownership, the running cap). No tool takes a folder.
+  if (builtins.sessions) {
+    const sessionAsk = async (
+      ctx: { ui: { input: (title: string, value: string) => Promise<unknown> } },
+      payload: Record<string, unknown>,
+    ): Promise<string> => {
+      const raw = await ctx.ui.input(JSON.stringify(payload), "");
+      return typeof raw === "string" && raw ? raw : "ERROR: HappyVibe did not answer.";
+    };
+    const reply = (text: string, sessionId?: string) => ({
+      content: [{ type: "text" as const, text }],
+      details: sessionId ? { sessionId } : {},
+    });
+    const Ref = Type.String({ description: SP.ref });
+
+    pi.registerTool({
+      name: "find_sessions",
+      label: "Find sessions",
+      description: SESSION_TOOL_DESCRIPTIONS.find_sessions!,
+      parameters: Type.Object({
+        intent: intentParam(),
+        query: Type.Optional(Type.String({ description: SP.query })),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50, description: SP.limit })),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { query?: string; limit?: number };
+        return reply(await sessionAsk(ctx, { kind: "hv.session-find", query: p.query, limit: p.limit }));
+      },
+    });
+
+    pi.registerTool({
+      name: "open_session",
+      label: "Open a session",
+      description: SESSION_TOOL_DESCRIPTIONS.open_session!,
+      parameters: Type.Object({ intent: intentParam(), session: Ref, pin: Type.Optional(Type.Boolean({ description: SP.pin })) }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { session: string; pin?: boolean };
+        return reply(await sessionAsk(ctx, { kind: "hv.session-open", ref: p.session, pin: p.pin === true }), p.session);
+      },
+    });
+
+    pi.registerTool({
+      name: "pin_session",
+      label: "Pin a session",
+      description: SESSION_TOOL_DESCRIPTIONS.pin_session!,
+      parameters: Type.Object({ intent: intentParam(), session: Ref, pinned: Type.Optional(Type.Boolean({ description: SP.pinned })) }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { session: string; pinned?: boolean };
+        return reply(await sessionAsk(ctx, { kind: "hv.session-pin", ref: p.session, pinned: p.pinned !== false }), p.session);
+      },
+    });
+
+    pi.registerTool({
+      name: "start_session",
+      label: "Start a session",
+      description: SESSION_TOOL_DESCRIPTIONS.start_session!,
+      parameters: Type.Object({
+        intent: intentParam(),
+        title: Type.String({ description: SP.title }),
+        prompt: Type.String({ description: SP.prompt }),
+        pin: Type.Optional(Type.Boolean({ description: SP.pin })),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { title: string; prompt: string; pin?: boolean };
+        const raw = await sessionAsk(ctx, { kind: "hv.session-start", title: p.title, prompt: p.prompt, pin: p.pin === true });
+        // The new id rides `details` so the card's Open button finds it (a prefix is enough).
+        const id = /\(id ([0-9a-f]{8})\)/.exec(raw)?.[1];
+        return reply(raw, id);
+      },
+    });
+
+    pi.registerTool({
+      name: "send_to_session",
+      label: "Message a session",
+      description: SESSION_TOOL_DESCRIPTIONS.send_to_session!,
+      parameters: Type.Object({ intent: intentParam(), session: Ref, message: Type.String({ description: SP.message }) }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { session: string; message: string };
+        return reply(await sessionAsk(ctx, { kind: "hv.session-send", ref: p.session, message: p.message }), p.session);
+      },
+    });
+
+    // Polls and reads carry no intent — a sentence per check is noise (terminal_read's rule).
+    pi.registerTool({
+      name: "session_status",
+      label: "Check a session",
+      description: SESSION_TOOL_DESCRIPTIONS.session_status!,
+      parameters: Type.Object({ session: Ref }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { session: string };
+        return reply(await sessionAsk(ctx, { kind: "hv.session-status", ref: p.session }), p.session);
+      },
+    });
+
+    pi.registerTool({
+      name: "read_session",
+      label: "Read a session",
+      description: SESSION_TOOL_DESCRIPTIONS.read_session!,
+      parameters: Type.Object({
+        session: Ref,
+        before: Type.Optional(Type.Integer({ minimum: 1, description: SP.before })),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100, description: SP.readLimit })),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { session: string; before?: number; limit?: number };
+        return reply(await sessionAsk(ctx, { kind: "hv.session-read", ref: p.session, before: p.before, limit: p.limit }), p.session);
+      },
+    });
+
+    pi.registerTool({
+      name: "rename_session",
+      label: "Rename a session",
+      description: SESSION_TOOL_DESCRIPTIONS.rename_session!,
+      parameters: Type.Object({ intent: intentParam(), session: Ref, title: Type.String({ description: SP.title }) }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        const p = params as { session: string; title: string };
+        return reply(await sessionAsk(ctx, { kind: "hv.session-rename", ref: p.session, title: p.title }), p.session);
+      },
+    });
+  } // builtins.sessions
 
   // ── §23 Plan Mode: registered tools ──────────────────────────────────────
   // Gated as a whole block: plan_start is the model's own entry point into Plan

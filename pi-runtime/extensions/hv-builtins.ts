@@ -48,6 +48,8 @@ export interface BuiltinToggles {
    * stop the user's schedules from running.
    */
   schedules: boolean;
+  /** §17 round 30: the eight session tools (hv-sessions.ts). Off for a session a session tool started. */
+  sessions: boolean;
   /** §33: the user's append to the memory policy (PromptRow, Plan mode's shape). */
   memoryAppend: string;
   /**
@@ -105,10 +107,10 @@ export function offToolRefusal(tool: string, b: Pick<BuiltinToggles, "coreOff">)
 }
 
 export function parseBuiltins(raw: string | undefined): BuiltinToggles {
-  const out: BuiltinToggles = { plan: true, askUser: true, planAppend: "", terminal: true, intent: true, browser: true, web: true, document: true, memory: true, memoryAppend: "", schedules: true, mcp: true, subagents: true, workflows: false, skills: true, coreOff: [] };
+  const out: BuiltinToggles = { plan: true, askUser: true, planAppend: "", terminal: true, intent: true, browser: true, web: true, document: true, memory: true, memoryAppend: "", schedules: true, sessions: true, mcp: true, subagents: true, workflows: false, skills: true, coreOff: [] };
   if (!raw) return out;
   try {
-    const p = JSON.parse(raw) as Partial<{ plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; mcp: boolean; subagents: boolean; workflows: boolean; skills: boolean; coreOff: unknown[] }>;
+    const p = JSON.parse(raw) as Partial<{ plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; sessions: boolean; mcp: boolean; subagents: boolean; workflows: boolean; skills: boolean; coreOff: unknown[] }>;
     if (p.plan === false) out.plan = false;
     if (p.askUser === false) out.askUser = false;
     if (p.terminal === false) out.terminal = false;
@@ -118,6 +120,7 @@ export function parseBuiltins(raw: string | undefined): BuiltinToggles {
     if (p.document === false) out.document = false;
     if (p.memory === false) out.memory = false;
     if (p.schedules === false) out.schedules = false;
+    if (p.sessions === false) out.sessions = false;
     if (p.mcp === false) out.mcp = false;
     if (p.subagents === false) out.subagents = false;
     if (p.workflows === true) out.workflows = true; // §13 round 27: off unless chosen

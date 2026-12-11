@@ -24,7 +24,7 @@ const minus = async (v: Variant): Promise<number> => tok(ref.totalChars - (await
 const plus = async (v: Variant): Promise<number> => tok((await total(v)) - ref.totalChars);
 
 const families: Record<string, number> = {};
-for (const k of ["plan", "terminal", "browser", "web", "document", "memory", "schedules", "subagents", "skills", "intent", "mcp"] as const) {
+for (const k of ["plan", "terminal", "browser", "web", "document", "memory", "schedules", "sessions", "subagents", "skills", "intent", "mcp"] as const) {
   families[k] = await minus({ builtins: { [k]: false } });
   console.log(k, families[k]);
 }
