@@ -19,9 +19,9 @@ paths:
   extension list · **P3** the host child policy, memory/session-dir clamps, exact-model-only
   resolution (refuse, never substitute) and the refusal inside `spawn()` · **P4** a project's
   `.pi/subagents.json` is ignored · **P5** a workflow's `gate:` shell command never runs; saved
-  workflows come only from the agent dir · **P6** the `workflow-stop` bus verb plus workflow
-  progress/settled events (its `steer` half retired at 0.22.1 — upstream ships the verb with the
-  same owner guard; `tintinweb-patch-contract` pins upstream's).
+  workflows come only from the agent dir · **P6** the `workflow-stop` bus verb plus pushed
+  workflow progress (its `steer` half retired at 0.22.1, its `settled` half at 0.26.2 — upstream
+  ships both; `tintinweb-patch-contract` pins upstream's).
 - Gates: `tests/tintinweb-patch-apply.test.ts` (applier + markers), `tintinweb-patch-contract` and
   `tintinweb-trust` (behaviour; the latter boots real Pi key-free and is all red unpatched), and
   `tests/tintinweb-contract.test.ts` — the pin-bump gate. A bump re-anchors the hunks; never loosen
@@ -71,8 +71,8 @@ paths:
 - `SubagentWorkflow` always prompts: full script, Allow · Deny, no session grant, no allow rule
   skips it (a deny rule still refuses; bypass still runs it). Blocked outright in plan mode and
   read-only runs.
-- Run id `wf_…` comes from `tool_result` `details.taskId`; the patched settled event ends it; STOP
-  drives `workflow-stop` and ends it WHOLE.
+- Run id `wf_…` comes from `tool_result` `details.taskId`; upstream's `subagents:workflow_settled`
+  (keyed `id`) ends it; STOP drives `workflow-stop` and ends it WHOLE.
 - `foldWorkflowProgress` yields `working`/`done`/`failed` — never `running`, because the card offers
   a per-child STOP for a running child and upstream refuses to stop a workflow's children singly.
 - Scripts/journals: `os.tmpdir()/pi-subagents-<uid>/<cwd-slug>/<parent session id>/`. Delete removes
@@ -98,7 +98,9 @@ paths:
   and the context hook swaps it in (XML-escaped, keyed by `<task-id>`; not persisted). A blocking
   `get_subagent_result({wait:true})` is intercepted (`isResultWait`) — the result arrives as its own
   turn. `reportUsage` is off (§19 counts each child's session file).
-- Relay: bus events → `hv.subagent` notifies (`hv-tw-relay.ts`), never RPC stdout.
+- Relay: bus events → `hv.subagent` notifies (`hv-tw-relay.ts`), never RPC stdout. The lifecycle
+  events fire for nested and workflow children too, marked `parentAgentId` / `workflowId`; the relay
+  DROPS those — their owner's card covers them, and a run of their own would be a phantom.
 - `/hv-subagent-steer <runId> <base64>` drives upstream's `subagents:rpc:steer` (base64 so any
   sentence survives a one-line command), from the run card or a run PICKED in the `@` menu — typed
   text never addresses a run (`steerTarget`). Workflows are not steerable.
