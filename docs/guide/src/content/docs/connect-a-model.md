@@ -24,6 +24,14 @@ Use a subscription you already have, such as **Claude** or **ChatGPT**.
 The app says it plainly beside Claude: "Heads up: on Claude Pro/Max this uses your plan's extra usage."
 :::
 
+:::note[Google AI Ultra plan]
+Signing in to **Google AI Ultra plan** gives you Gemini 4 Hydrogen, Neon and Carbon, and Gemini 3.5 Flash-Lite.
+
+- The four models share one monthly allowance. When it runs out, the message starts "Your plan's allowance is used up". Retrying won't help until it resets; a **Google** API key works meanwhile, billed per use.
+- Google ends the sign-in after 7 days. On **Models**, click **Sign out** on its row, then **Sign in** again.
+- Google's [terms for this plan](https://ai.google.dev/gemini-api/terms#unpaid-services) let it log and review your prompts and replies. If that matters for a project, use a **Google** API key instead.
+:::
+
 1. In the setup window, click **Sign in with a plan**, then the provider's button. On the Models page, click **Sign in** on the provider's row.
 2. A dialog opens, titled "Sign in with" and the provider's name. It tells you: "HappyVibe never sees your password — the provider does the sign-in."
 3. Usually your browser opens on the provider's sign-in page, and the dialog reads "Your browser should have opened. Finish signing in there — this window updates automatically." Some providers show their own instructions there instead. If the browser didn't open, or you closed the tab, click **Open browser**, or **Copy** the address shown under it.

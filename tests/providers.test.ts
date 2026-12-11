@@ -119,12 +119,12 @@ describe("mergeOllamaModelsJson", () => {
 });
 
 describe("OAuth sign-in list (2026-08-29 round)", () => {
-  test("one source of truth, nine providers, our labels", () => {
+  test("one source of truth, ten providers, our labels", () => {
     // `meta` and `radius` arrived with Pi 0.86.1 and are offered (decided 2026-09-21),
-    // `openai` (Sign in with ChatGPT) with Pi 0.99;
+    // `openai` (Sign in with ChatGPT) with Pi 0.99, `google-ai-ultra` with Pi 1.9 (decided 2026-12-11);
     // tests/provider-catalog.test.ts is what derives this list from upstream.
     expect(OAUTH_PROVIDERS.map((p) => p.id)).toEqual(
-      ["anthropic", "github-copilot", "kimi-coding", "meta", "openai", "openai-codex", "openrouter", "radius", "xai"],
+      ["anthropic", "github-copilot", "google-ai-ultra", "kimi-coding", "meta", "openai", "openai-codex", "openrouter", "radius", "xai"],
     );
     const by = new Map(OAUTH_PROVIDERS.map((p) => [p.id, p]));
     // The app names the SUBSCRIPTION, not the vendor — upstream says

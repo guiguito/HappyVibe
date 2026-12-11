@@ -41,9 +41,16 @@ interface UpstreamProvider {
   getModels?: () => unknown;
 }
 
+/** Ids the generator pins to one of several names (ENV_VAR_PIN in tools/provider-catalog/build.ts). */
+const PINNED = new Set(["anthropic", "qwen-token-plan", "qwen-token-plan-individual", "qwen-token-plan-cn", "qwen-token-plan-individual-cn"]);
+
+/** The providers the Pi CLI we spawn registers — see "the Pi CLI's provider list" below. */
 async function upstream(): Promise<UpstreamProvider[]> {
-  const mod = (await import(PI_AI_PROVIDERS)) as { builtinProviders: () => UpstreamProvider[] };
-  return mod.builtinProviders();
+  const mod = (await import(PI_AI_PROVIDERS)) as {
+    builtinProviders: () => UpstreamProvider[];
+    googleAiUltraProvider: (client: unknown) => UpstreamProvider;
+  };
+  return [...mod.builtinProviders(), mod.googleAiUltraProvider({})];
 }
 
 /** Upstream's own env-var list, read by recording the calls `resolve` makes. */
@@ -76,15 +83,17 @@ describe.skipIf(!HAVE_RUNTIME)("generated provider catalog (Pi pin-bump gate)", 
   test("every image model Pi lists has a probe verdict — a bump that adds one fails here: run tools/image-model-probe.mjs --skip-known", async () => {
     const mod = (await import(PI_AI_PROVIDERS)) as { getBuiltinImageModels: (p: string) => Array<{ id: string }> };
     const probed = new Set(Object.keys((imageProbe as { models: Record<string, unknown> }).models));
-    const routers = new Set(["openrouter/auto", "openrouter/auto-beta"]);
+    const routers = new Set(["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code"]);
     const missing = mod.getBuiltinImageModels("openrouter").map((x) => x.id).filter((id) => !routers.has(id) && !probed.has(id));
     expect(missing).toEqual([]);
   });
 
-  test("only OpenRouter ships image models — a second provider is a product decision, not drift", async () => {
+  // Pi 1.7 lists Radius image models too. Not offered: the image tool and IMAGE_MODELS are
+  // OpenRouter-only (the generator reads only "openrouter"), so this is no change — decided 2026-12-11.
+  test("only OpenRouter and Radius ship image models — a third provider is a product decision, not drift", async () => {
     const mod = (await import(PI_AI_PROVIDERS)) as { getBuiltinImageModels: (p: string) => unknown[] };
     for (const p of await upstream()) {
-      if (p.id === "openrouter") continue;
+      if (p.id === "openrouter" || p.id === "radius") continue;
       expect(mod.getBuiltinImageModels(p.id), `${p.id} now ships image models`).toHaveLength(0);
     }
   });
@@ -103,9 +112,8 @@ describe.skipIf(!HAVE_RUNTIME)("generated provider catalog (Pi pin-bump gate)", 
       expect(p, `catalog lists "${row.id}" but pi-ai no longer ships it`).toBeDefined();
       const vars = await envVarsOf(p!);
       expect(vars, `${row.id} env vars`).toContain(row.envVar);
-      // Multi-var providers are excluded by the generator; anthropic is the one
-      // pinned exception (it also accepts OAuth/auth tokens).
-      if (row.id !== "anthropic") expect(vars, `${row.id} should be single-key`).toHaveLength(1);
+      // Multi-var providers are excluded by the generator, except the ids it pins (ENV_VAR_PIN).
+      if (!PINNED.has(row.id)) expect(vars, `${row.id} should be single-key`).toHaveLength(1);
     }
   });
 
@@ -115,8 +123,9 @@ describe.skipIf(!HAVE_RUNTIME)("generated provider catalog (Pi pin-bump gate)", 
       for (const id of row.providerIds) {
         const p = byId.get(id);
         expect(p, `${row.id} claims to unlock "${id}"`).toBeDefined();
-        if (id === "anthropic") continue;
-        expect(await envVarsOf(p!), `${id} (unlocked by ${row.id})`).toEqual([row.envVar]);
+        const vars = await envVarsOf(p!);
+        if (PINNED.has(id)) expect(vars, `${id} (unlocked by ${row.id})`).toContain(row.envVar);
+        else expect(vars, `${id} (unlocked by ${row.id})`).toEqual([row.envVar]);
       }
     }
   });
@@ -171,6 +180,19 @@ describe.skipIf(!HAVE_RUNTIME)("generated provider catalog (Pi pin-bump gate)", 
     }
   });
 
+  // Pi 1.9: google-ai-ultra is NOT in builtinProviders() (Google approves each app's client), and
+  // the CLI adds it with Pi's own client. upstream() mirrors that list; if the CLI ever adds or drops
+  // a provider outside builtinProviders(), this fails instead of the catalog drifting.
+  test.skipIf(!HAVE_RUNTIME)("the Pi CLI's provider list is builtinProviders() plus google-ai-ultra on Pi's client", () => {
+    const dir = path.join(RUNTIME, "node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks");
+    const lists = fs.readdirSync(dir)
+      .map((f) => /providers=\[\.\.\.builtinProviders\(\),([^\]]*)\]/.exec(fs.readFileSync(path.join(dir, f), "utf8"))?.[1])
+      .filter(Boolean);
+    expect(lists, "Pi moved how its CLI builds the provider list — re-derive upstream() and the generator").toEqual([
+      "googleAiUltraProvider(PI_GOOGLE_AI_ULTRA_CLIENT)",
+    ]);
+  });
+
   test("the OAuth catalog is exactly upstream's flows minus the ones we refuse", async () => {
     const shipped = (await upstream())
       .filter((p) => p.auth?.oauth && modelsOf(p).length > 0)
@@ -186,8 +208,10 @@ describe.skipIf(!HAVE_RUNTIME)("generated provider catalog (Pi pin-bump gate)", 
     // Pi 0.86.1 added `meta` (Muse) and `radius`; both offered — decided 2026-09-21,
     // consistent with OAUTH_NOT_ENABLED being empty by design. Pi 0.99 added `openai`
     // (Sign in with ChatGPT; openai-codex became "(legacy)"); offered on the same rule.
+    // Pi 1.9 added `google-ai-ultra` (Google AI Ultra plan, on Pi's own Google client); offered —
+    // decided 2026-12-11.
     expect(offered).toEqual([
-      "anthropic", "github-copilot", "kimi-coding", "meta", "openai", "openai-codex", "openrouter", "radius", "xai",
+      "anthropic", "github-copilot", "google-ai-ultra", "kimi-coding", "meta", "openai", "openai-codex", "openrouter", "radius", "xai",
     ]);
   });
 
@@ -204,6 +228,14 @@ describe.skipIf(!HAVE_RUNTIME)("generated provider catalog (Pi pin-bump gate)", 
       .map((p) => p.id)
       .sort();
     expect([...KEY_RESOLVED_PLAN_PROVIDERS].sort()).toEqual(expected);
+
+    // The rest of the subscriptions are sign-in only here, so the id alone says "plan". Pi 1.9's
+    // google-ai-ultra (models priced $0) showed "$0.00", not "plan", until this was derived.
+    const signInOnly = (await upstream())
+      .filter((p) => p.auth?.oauth?.isSubscription && !offered.has(p.id))
+      .map((p) => p.id)
+      .sort();
+    expect([...PLAN_PROVIDERS].sort()).toEqual(signInOnly);
 
     // And the unconditional ones must NOT be key-resolved: they offer no key we
     // ever ask for, so "no key configured" is not evidence of anything.

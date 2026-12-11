@@ -23,7 +23,7 @@ const only = args.includes("--only") ? new Set(args[args.indexOf("--only") + 1].
 const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, "utf8")) : { models: {} };
 const skipKnown = args.includes("--skip-known");
 
-const ROUTERS = new Set(["openrouter/auto", "openrouter/auto-beta"]); // OpenRouter picks the model: never offered
+const ROUTERS = new Set(["openrouter/auto", "openrouter/auto-beta", "openrouter/auto-code"]); // OpenRouter picks the model: never offered
 
 async function once(model) {
   let charged;
