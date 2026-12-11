@@ -54,6 +54,35 @@ export function describeProviderError(raw: string, ctx: ProviderErrorContext = {
     return { kind: "other", headline: what ? `${what} returned an error.` : "The model provider returned an error.", retriable: false, raw };
   }
 
+  // Google AI Ultra plan (Pi 1.9): these ride a 429 or 403, which would read as a throttle or a bad
+  // key. Patterns are Pi's own non-retryable ones (pi-ai utils/retry.js); tests/google-plan-errors.test.ts
+  // builds each message with Pi's classifier.
+  if (has(t, /reached (?:your monthly|today's) .*?(?:allowance|limit)|Monthly Google AI Ultra allowance reached/i)) {
+    const resets = /resets in ([\dhmd ]+\w)/i.exec(t)?.[1];
+    return { kind: "balance",
+      headline: `Your plan's allowance is used up${resets ? ` — it resets in ${resets}` : ""}.`,
+      hint: "Retrying will not clear it. Until it resets, add a Google API key on Models (billed per use).",
+      retriable: false,
+      raw,
+    };
+  }
+  if (has(t, /is not available on the Google AI Ultra plan/i)) {
+    return { kind: "model_not_found",
+      headline: "This model is not on your plan.",
+      hint: "Pick another model from the plan.",
+      retriable: false,
+      raw,
+    };
+  }
+  if (has(t, /does not have an eligible Google AI Ultra plan/i)) {
+    return { kind: "auth",
+      headline: "This Google account does not have the AI Ultra plan.",
+      hint: "Sign in on Models with the account that has it, or add a Google API key there.",
+      retriable: false,
+      raw,
+    };
+  }
+
   // Quota/billing before rate-limit: "quota exceeded" can read as a throttle but
   // retrying never clears it (mirrors Pi's NON_RETRYABLE_PROVIDER_LIMIT list).
   if (has(t, /insufficient_quota|quota exceeded|out of budget|billing|usage limit|available balance/i)) {

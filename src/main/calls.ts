@@ -86,7 +86,7 @@ export type CallKind = "image" | "cache-refresh" | "compaction" | "tool";
  * gpt-5.1), which is why this list has to exist at all: without it a ChatGPT
  * subscription session reports several dollars of spend that was never charged.
  */
-export const PLAN_PROVIDERS: ReadonlySet<string> = new Set(["openai-codex", "github-copilot"]);
+export const PLAN_PROVIDERS: ReadonlySet<string> = new Set(["openai-codex", "github-copilot", "google-ai-ultra"]);
 
 /**
  * Providers that are a subscription sign-in AND accept an API key, so which one

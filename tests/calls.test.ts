@@ -113,7 +113,7 @@ describe("parseCalls", () => {
     });
 
     test("PLAN_PROVIDERS holds only the OAuth-ONLY ids — never ambiguous anthropic", () => {
-      expect([...PLAN_PROVIDERS].sort()).toEqual(["github-copilot", "openai-codex"]);
+      expect([...PLAN_PROVIDERS].sort()).toEqual(["github-copilot", "google-ai-ultra", "openai-codex"]);
       expect(PLAN_PROVIDERS.has("anthropic")).toBe(false);
     });
 

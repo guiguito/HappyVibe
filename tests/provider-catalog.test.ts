@@ -229,6 +229,14 @@ describe.skipIf(!HAVE_RUNTIME)("generated provider catalog (Pi pin-bump gate)", 
       .sort();
     expect([...KEY_RESOLVED_PLAN_PROVIDERS].sort()).toEqual(expected);
 
+    // The rest of the subscriptions are sign-in only here, so the id alone says "plan". Pi 1.9's
+    // google-ai-ultra (models priced $0) showed "$0.00", not "plan", until this was derived.
+    const signInOnly = (await upstream())
+      .filter((p) => p.auth?.oauth?.isSubscription && !offered.has(p.id))
+      .map((p) => p.id)
+      .sort();
+    expect([...PLAN_PROVIDERS].sort()).toEqual(signInOnly);
+
     // And the unconditional ones must NOT be key-resolved: they offer no key we
     // ever ask for, so "no key configured" is not evidence of anything.
     for (const id of PLAN_PROVIDERS) expect(KEY_RESOLVED_PLAN_PROVIDERS).not.toContain(id);
