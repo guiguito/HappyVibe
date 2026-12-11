@@ -843,6 +843,8 @@ interface HvApi {
   renameSession(sessionId: string, title: string): Promise<void>;
   /** §17 round 30: pin to the top of its project, or unpin. */
   pinSession(sessionId: string, pinned: boolean): Promise<void>;
+  /** §17 round 30: the wand — a name from the whole session, or null (no model, empty session, failure). */
+  suggestSessionName(sessionId: string): Promise<string | null>;
   archiveSession(sessionId: string, archived: boolean): Promise<void>;
   promptSession(
     sessionId: string,

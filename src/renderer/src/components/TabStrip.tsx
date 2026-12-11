@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { WandButton } from "./WandButton";
 import { PIN_COPY } from "./Sidebar";
 import { MenuItem } from "./MenuItem";
 import { basename, browserOf, sessionOf, terminalOf, type Pane, type TabId } from "../tabs";
@@ -236,6 +237,7 @@ export function TabStrip({
   // AND on a second right-click, so the menu can never be orphaned.
   const [menu, setMenu] = useState<{ tab: TabId; x: number; y: number } | null>(null);
   const [editing, setEditing] = useState<{ tab: TabId; draft: string } | null>(null);
+  const renameRef = useRef<HTMLInputElement>(null);
 
   const commitRename = (): void => {
     if (!editing) return;
@@ -357,7 +359,9 @@ export function TabStrip({
               {isTerm && <TerminalGlyph />}
               {isBrowser && <BrowserGlyph />}
               {editing?.tab === id ? (
+                <>
                 <input
+                  ref={renameRef}
                   autoFocus
                   value={editing.draft}
                   onChange={(e) => setEditing({ tab: id, draft: e.target.value })}
@@ -370,6 +374,15 @@ export function TabStrip({
                   }}
                   className="w-28 min-w-0 bg-paper border border-tangerine rounded px-1 text-[13px] focus:outline-none"
                 />
+                {/* §17 round 30: only a session has a transcript to name itself from. */}
+                {isChat && sid && (
+                  <WandButton
+                    suggest={() => window.hv.suggestSessionName(sid)}
+                    onFill={(name) => setEditing({ tab: id, draft: name })}
+                    inputRef={renameRef}
+                  />
+                )}
+                </>
               ) : (
                 <span className={`truncate ${exited ? "line-through opacity-60" : ""}`}>{label}</span>
               )}

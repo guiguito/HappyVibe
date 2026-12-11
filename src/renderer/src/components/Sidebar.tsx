@@ -1,4 +1,5 @@
 import { GUIDE_COPY } from "../docsLinks";
+import { WandButton } from "./WandButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { basename } from "../basename";
 import { uiGet, uiSet } from "../uiStore";
@@ -586,6 +587,7 @@ function SessionRow({
 }): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(session.title);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const commit = (): void => {
     setEditing(false);
@@ -648,7 +650,9 @@ function SessionRow({
         </span>
       )}
       {editing ? (
+        <>
         <input
+          ref={inputRef}
           autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -660,6 +664,8 @@ function SessionRow({
           onClick={(e) => e.stopPropagation()}
           className="flex-1 min-w-0 bg-card border border-line rounded px-1.5 py-0.5 text-sm focus:outline-none focus:border-tangerine"
         />
+        <WandButton suggest={() => window.hv.suggestSessionName(session.id)} onFill={setDraft} inputRef={inputRef} />
+        </>
       ) : (
         <span
           className="flex-1 min-w-0 truncate"

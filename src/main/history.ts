@@ -208,6 +208,19 @@ export function firstUserText(jsonl: string | null | undefined): string | null {
 }
 
 /**
+ * Round 30: what the wand reads — the first request (500 chars), then the last six
+ * user/assistant texts (600 chars each), oldest first. "" for an empty session.
+ */
+export function sessionDigest(jsonl: string | null | undefined): string {
+  const texts = allItems(jsonl).filter((it): it is Extract<RestoreItem, { kind: "user" | "assistant" }> =>
+    (it.kind === "user" || it.kind === "assistant") && !!it.text);
+  if (texts.length === 0) return "";
+  const first = texts.find((t) => t.kind === "user") ?? texts[0];
+  const tail = texts.slice(-6).filter((t) => t !== first);
+  return [first.text.slice(0, 500), ...tail.map((t) => `${t.kind === "user" ? "User" : "Agent"}: ${t.text.slice(0, 600)}`)].join("\n\n");
+}
+
+/**
  * Is this session compacted, and how often? Scans lines rather than parsing all
  * of them — this runs on every session open, while earlierItems runs only when
  * the user asks for the history.

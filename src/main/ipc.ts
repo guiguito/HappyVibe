@@ -108,7 +108,7 @@ import { statusUnchanged, type SubagentStatus } from "./subagentStatus";
 import { readChildTrace } from "./subagentThinking";
 import { EventLog } from "./log";
 import { aggregate, type AnalyticsFilter } from "./analytics";
-import { buildTitlePrompt, generateTitle } from "./titles";
+import { buildTitlePrompt, generateTitle, suggestTitle } from "./titles";
 import { cleanTitle } from "./sessionTools";
 import { promptCommand, type PromptBehavior, type PromptImage } from "./pi/commands";
 import { clearedTexts, promptOutcome, type PromptDisposition } from "./pi/promptOutcome";
@@ -140,7 +140,7 @@ import { buildTerminalPrompt } from "../../pi-runtime/extensions/hv-terminal";
 import { buildMemoryPrompt } from "../../pi-runtime/extensions/hv-memory";
 import { expandedHash, pairPromptTemplateItems, restoreItems, type RestoreItem } from "./restore";
 import { inlineMentionPaths, willExpand } from "./promptTemplateMentions";
-import { compactionInfo, compactionReason, contextItems, earlierItems, firstUserText, userEntryAt } from "./history";
+import { compactionInfo, compactionReason, contextItems, earlierItems, firstUserText, sessionDigest, userEntryAt } from "./history";
 import { globalAppendFile, readAppend, writeAppend } from "./appendSystem";
 import { isMcpServerOff, readMcpFile, withoutOffFlag, writeMcpServer, serverNameInFiles, type McpServerConfig } from "./mcp";
 import { coalescer, configErrorFor, piMcpList, piMcpLogin, piMcpLogout, removeServerInOrder, statusFromList, type PiCliOpts } from "./mcpPi";
@@ -3677,6 +3677,23 @@ export function registerIpc(
     // §17 round 30: archiving unpins (deleting removes the record, pin and all).
     index.update(sessionId, archived ? { archived, pinnedAt: undefined } : { archived });
     sessionsChanged();
+  });
+
+  // §17 round 30: the wand. The title's one-shot with a different prompt, on the same model,
+  // logged the same way — and NOT gated on the AI-titles switch: that switch stops the call
+  // that fires unasked, and this one fires only on a click.
+  ipcMain.handle("hv:suggest-session-name", async (_e, sessionId: string): Promise<string | null> => {
+    const meta = index.get(sessionId);
+    if (!meta) return null;
+    const digest = sessionDigest(readSessionFile(sessionDir(), meta.piSessionFile));
+    if (!digest) return null;
+    const task = getAssistantTasks().title;
+    return suggestTitle(piRuntimeDir(), meta.workspaceId, digest, {
+      model: task.model ?? resolveSpawnModel(meta.workspaceId, sessionId),
+      append: task.append,
+      env: { ...providerEnv(), PI_CODING_AGENT_DIR: agentDir() },
+      onDone: oneShot("title", meta.workspaceId, sessionId),
+    });
   });
 
   // §17 round 30: pin to the top of its project, or unpin. Not a use: lastUsedAt is untouched.

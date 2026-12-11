@@ -154,6 +154,7 @@ contextBridge.exposeInMainWorld("hv", {
   sessionTerminals: (sessionId: string) => ipcRenderer.invoke("hv:session-terminals", sessionId),
   renameSession: (sessionId: string, title: string) => ipcRenderer.invoke("hv:rename-session", sessionId, title),
   pinSession: (sessionId: string, pinned: boolean) => ipcRenderer.invoke("hv:pin-session", sessionId, pinned),
+  suggestSessionName: (sessionId: string) => ipcRenderer.invoke("hv:suggest-session-name", sessionId),
   archiveSession: (sessionId: string, archived: boolean) =>
     ipcRenderer.invoke("hv:archive-session", sessionId, archived),
   promptSession: (
