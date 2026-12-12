@@ -496,7 +496,7 @@ describe("the session list is ordered by LAST USED, and the workspace on screen 
     // §35: lastUsedAt means "a human touched this", and archivePreviousRun reads
     // exactly that to decide whether the user adopted a run. A schedule
     // prompting its own run must not look like use, or no run is ever archived.
-    expect(after).toContain("if (!bySchedule) index.touch(sessionId)");
+    expect(after).toContain("if (!byApp) index.touch(sessionId)"); // §17 round 30: byApp = schedule or session tool
   });
 
   it("a failed window lookup is SURFACED, never swallowed", () => {

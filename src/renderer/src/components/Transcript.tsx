@@ -2,7 +2,8 @@ import { memo, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { docUrl, ERROR_GUIDE_LABEL } from "../docsLinks";
-import { ToolCard, ToolIcon, type ToolCardData } from "./ToolCard";
+import { ToolCard, ToolIcon, type SessionLink, type ToolCardData } from "./ToolCard";
+import { SESSION_TOOLS } from "../../../../pi-runtime/extensions/hv-sessions";
 import { PlanCard, type PlanCardData } from "./PlanCard";
 import { parseDocumentChips, splitMentionSegments, stripInjectedBlocks } from "../mentions";
 import { documentFamily } from "../../../../pi-runtime/extensions/hv-document";
@@ -13,7 +14,7 @@ import { formatDuration, timeagoLong } from "../timeago";
 import { thinkingLabel } from "../thinkingLabel";
 import { busyStatus, type Activity, type ToolDraft } from "../busyStatus";
 import { toolLabel } from "../toolLabel";
-import { FORK_MARKER_PREFIX, forkMarkerCopy } from "../fork";
+import { FORK_MARKER_PREFIX, STARTED_MARKER_PREFIX, forkMarkerCopy, startedMarkerCopy } from "../fork";
 import { GoTo } from "./GoTo";
 import type { View } from "./Sidebar";
 
@@ -145,7 +146,8 @@ export type TranscriptItem = { id?: number; live?: true } & (
   // §17 round 28: where a forked or duplicated session's own history starts. Built on
   // reopen from `meta.forkedFrom`; the original's title is resolved at render (it can be
   // renamed or deleted after the fork).
-  | { kind: "forkMarker"; fromId: string }
+  // §17 round 30: `started` = the same marker on a session a session tool started ("Started from").
+  | { kind: "forkMarker"; fromId: string; started?: true }
 );
 
 /** §17 round 28: the original of a forked session — its CURRENT title (null = deleted) and how to open it. */
@@ -274,6 +276,7 @@ const MessageItem = memo(function MessageItem({
   onFork,
   onLoadEarlier,
   forkOrigin,
+  sessionLink,
 }: {
   it: TranscriptItem;
   onRetry?: () => void;
@@ -295,6 +298,8 @@ const MessageItem = memo(function MessageItem({
   /** §9 round 9: pull in the pre-compaction history (display only). */
   onLoadEarlier?: () => void;
   forkOrigin?: ForkOrigin;
+  /** §17 round 30: the Open ‹title› button on session-tool cards. */
+  sessionLink?: SessionLink;
 }): React.JSX.Element {
   if (it.kind === "forkMarker") {
     // Same pill as the compaction boundary: both say "the history above came from elsewhere".
@@ -304,13 +309,13 @@ const MessageItem = memo(function MessageItem({
         <span className="size-2 rounded-full bg-plum shrink-0" />
         {title != null && forkOrigin?.onOpen ? (
           <span className="text-center">
-            {FORK_MARKER_PREFIX}{" "}
+            {it.started ? STARTED_MARKER_PREFIX : FORK_MARKER_PREFIX}{" "}
             <button type="button" onClick={forkOrigin.onOpen} className="underline underline-offset-2 hover:text-ink cursor-pointer">
               {title}
             </button>
           </span>
         ) : (
-          <span className="text-center">{forkMarkerCopy(title)}</span>
+          <span className="text-center">{it.started ? startedMarkerCopy(title) : forkMarkerCopy(title)}</span>
         )}
       </div>
     );
@@ -338,7 +343,7 @@ const MessageItem = memo(function MessageItem({
     );
   }
   if (it.kind === "tool")
-    return <ToolCard card={it.card} workspace={workspace} sessionId={sessionId} onOpenFile={onOpenFile} onOpenOriginal={forkOrigin?.onOpen} />;
+    return <ToolCard card={it.card} workspace={workspace} sessionId={sessionId} onOpenFile={onOpenFile} onOpenOriginal={forkOrigin?.onOpen} sessionLink={sessionLink} />;
   if (it.kind === "plan") return <PlanCard card={it.card} onOpenFile={onOpenFile} />;
   if (it.kind === "error") {
     return (
@@ -660,6 +665,8 @@ export function Transcript({
   onSearchTotal,
   onLoadEarlier,
   forkOrigin,
+  sessionLink,
+  startedFrom,
   scrollNonce,
   collapseNonce,
   thinking,
@@ -698,6 +705,11 @@ export function Transcript({
   onLoadEarlier?: () => void;
   /** §17 round 28: what the "Forked from" marker names and opens. */
   forkOrigin?: ForkOrigin;
+  /** §17 round 30: resolves a session-tool card's target for its Open button. */
+  sessionLink?: SessionLink;
+  /** §17 round 30: the session that started this one — the "Started from" marker at the very top.
+   *  A prop, not an item: a session the app followed live was never rebuilt from its file. */
+  startedFrom?: ForkOrigin;
   /**
    * Round 15: bumped by the composer on send. A send is the user SAYING they
    * are at the end, so it scrolls unconditionally — unlike the stream, which
@@ -892,6 +904,9 @@ export function Transcript({
               Show earlier messages ({hiddenCount})
             </button>
           )}
+          {startedFrom && (hiddenCount === 0) && (
+            <MessageItem it={{ kind: "forkMarker", fromId: "", started: true, id: -1 }} forkOrigin={startedFrom} />
+          )}
           {/* §9 round 9: the loaded pre-compaction region sits at the very top and
               is labelled once, here, rather than per item. */}
           {shown[0] && "outOfContext" in shown[0] && shown[0].outOfContext && (
@@ -915,6 +930,7 @@ export function Transcript({
                 onFork={onFork}
                 onLoadEarlier={onLoadEarlier}
                 forkOrigin={it.kind === "forkMarker" || (it.kind === "tool" && it.card.preFork) ? forkOrigin : undefined}
+                sessionLink={it.kind === "tool" && SESSION_TOOLS.includes(it.card.toolName) ? sessionLink : undefined}
               />
             );
             // Dimmed items get a wrapper; everything else stays a direct flex

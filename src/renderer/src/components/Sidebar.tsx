@@ -1,4 +1,5 @@
 import { GUIDE_COPY } from "../docsLinks";
+import { WandButton } from "./WandButton";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { basename } from "../basename";
 import { uiGet, uiSet } from "../uiStore";
@@ -10,7 +11,7 @@ import type { SessionStatus } from "../App";
 import { workspaceEmoji } from "../workspaceEmoji";
 import { MenuItem } from "./MenuItem";
 import { HowItWorks } from "./HowItWorks";
-import { bySidebarOrder, holdOrder, lastUsed } from "../sessionOrder";
+import { bySidebarOrder, holdOrder, lastUsed, visibleWhenFolded } from "../sessionOrder";
 import { AUTO, fractionFor, isSized, readSplit, writeSplit } from "../sidebarSplit";
 import { BrandLogo } from "./BrandLogo";
 
@@ -525,6 +526,18 @@ function BuiltinToolsIcon(): React.JSX.Element {
   );
 }
 
+/** §17 round 30: the pin's words, read by the row AND the tab menu so they never differ. */
+export const PIN_COPY = { pin: "Pin to top", unpin: "Unpin", mark: "Pinned" } as const;
+
+function PinIcon(): React.JSX.Element {
+  return (
+    <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 17v5" />
+      <path d="M9 3h6l-1 7 4 3v2H6v-2l4-3z" />
+    </svg>
+  );
+}
+
 function TrashIcon(): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -548,8 +561,14 @@ function SessionRow({
   onSelect,
   onRename,
   onDelete,
+  onPin,
+  startedByTitle,
 }: {
   session: SessionMeta;
+  /** §17 round 30: pin (true) or unpin (false). */
+  onPin: (pinned: boolean) => void;
+  /** §17 round 30: the starter's title when a session tool started this one; null once it is gone. */
+  startedByTitle?: string | null;
   status: SessionStatus | undefined;
   /** Unanswered permission prompts (B4) — attention badge. */
   pending: number;
@@ -568,10 +587,12 @@ function SessionRow({
 }): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(session.title);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const commit = (): void => {
     setEditing(false);
-    if (draft.trim() && draft.trim() !== session.title) onRename(draft.trim());
+    // §17 round 30: an empty name is sent too — main gives the automatic one back.
+    if (draft.trim() !== session.title) onRename(draft.trim());
   };
 
   // A8 (2026-09-10): the dot is derived in ONE place and rendered from a
@@ -622,8 +643,16 @@ function SessionRow({
           🕰
         </span>
       )}
+      {/* §17 round 30: another session started this one. */}
+      {session.startedBy && (
+        <span className="text-[11px] leading-none shrink-0 text-ink-soft" title={`Started by ${startedByTitle ?? "a deleted session"}`} aria-label="started by a session">
+          ↳
+        </span>
+      )}
       {editing ? (
+        <>
         <input
+          ref={inputRef}
           autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -635,6 +664,8 @@ function SessionRow({
           onClick={(e) => e.stopPropagation()}
           className="flex-1 min-w-0 bg-card border border-line rounded px-1.5 py-0.5 text-sm focus:outline-none focus:border-tangerine"
         />
+        <WandButton suggest={() => window.hv.suggestSessionName(session.id)} onFill={setDraft} inputRef={inputRef} />
+        </>
       ) : (
         <span
           className="flex-1 min-w-0 truncate"
@@ -663,11 +694,30 @@ function SessionRow({
          * pulsing, and a second moving thing in one row is noise.
          */
         <span className="flex items-center shrink-0">
-          {!status && !busy && (
+          {/* §17 round 30: a pinned row shows its pin at rest, where the age would be. */}
+          {session.pinnedAt ? (
+            <span className="text-[10px] leading-none group-hover:hidden" title={PIN_COPY.mark} aria-label={PIN_COPY.mark}>
+              📌
+            </span>
+          ) : !status && !busy && (
             <span className="text-[10px] tabular-nums text-ink-soft/70 group-hover:hidden" title={new Date(lastUsed(session)).toLocaleString()}>
               {timeago(Date.parse(lastUsed(session)))}
             </span>
           )}
+          {/* §17 round 30: a second hover icon. Round 15 cut the row to one because archive and
+              delete were ONE decision; pinning is a different one. */}
+          <button
+            type="button"
+            title={session.pinnedAt ? PIN_COPY.unpin : PIN_COPY.pin}
+            aria-label={session.pinnedAt ? PIN_COPY.unpin : PIN_COPY.pin}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPin(!session.pinnedAt);
+            }}
+            className={`hidden group-hover:block cursor-pointer px-0.5 ${session.pinnedAt ? "text-tangerine" : "text-ink-soft hover:text-ink"}`}
+          >
+            <PinIcon />
+          </button>
           <button
             type="button"
             title="Archive or delete this session"
@@ -717,6 +767,7 @@ export function Sidebar({
   onNewSession,
   onSelectSession,
   onRenameSession,
+  onPinSession,
   onArchiveSession,
   onDeleteSession,
   settingsOpen,
@@ -810,6 +861,8 @@ export function Sidebar({
   onNewSession: (ws: string) => void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
+  /** §17 round 30: pin a session to the top of its project, or unpin it. */
+  onPinSession: (id: string, pinned: boolean) => void;
   onArchiveSession: (id: string, archived: boolean) => void;
   /** V2.C2: permanent delete (confirmed in-sidebar before this fires). */
   onDeleteSession: (id: string) => void;
@@ -970,6 +1023,8 @@ export function Sidebar({
       onSelect={() => onSelectSession(s.id)}
       onRename={(title) => onRenameSession(s.id, title)}
       onDelete={() => setConfirmDelete(s)}
+      onPin={(pinned) => onPinSession(s.id, pinned)}
+      startedByTitle={s.startedBy ? (sessions.find((x) => x.id === s.startedBy)?.title ?? null) : undefined}
     />
   );
 
@@ -1363,6 +1418,17 @@ export function Sidebar({
                     {wsSessions.map(renderSession)}
                   </div>
                 )}
+                {/* §17 round 30: a folded project still shows its pinned sessions — its
+                    own and its worktrees' — so folding never hides the ones you chose. */}
+                {isCollapsed && (() => {
+                  const roots = new Set([ws, ...(worktrees?.[ws] ?? []).map((w) => w.path)]);
+                  const pinned = visibleWhenFolded(holdOrder(sessions
+                    .filter((s) => roots.has(s.workspaceId) && visible(s))
+                    .sort(bySidebarOrder(live)), heldOrder));
+                  return pinned.length > 0 && (
+                    <div ref={sessionListRef(ws)} className="ml-3 flex flex-col gap-0.5">{pinned.map(renderSession)}</div>
+                  );
+                })()}
                 {/* §29 worktrees — a second copy of this project on its own
                     branch. Absent entirely when there are none (§20: nothing
                     empty is drawn), and shown even while the project row is

@@ -326,6 +326,12 @@ interface SessionMeta {
   lastUsedAt?: string;
   /** §34: when the session pulse was SHOWN. Absent = never asked; strict once, ever. */
   pulseAskedAt?: string;
+  /** §17 round 30: pinned to the top of its project. Mirror of the main-side field. */
+  pinnedAt?: string;
+  /** §17 round 30: the session whose `start_session` created this one. */
+  startedBy?: string;
+  /** §17 round 30: sessions this one sent work to. */
+  sentTo?: string[];
 }
 
 /** Round-4: reopened sessions restore tool cards too (intent + result live in
@@ -835,6 +841,13 @@ interface HvApi {
   /** §26: the live agent terminals this session owns. Empty ⇒ no confirm. */
   sessionTerminals(sessionId: string): Promise<Array<{ id: string; title: string }>>;
   renameSession(sessionId: string, title: string): Promise<void>;
+  /** §17 round 30: pin to the top of its project, or unpin. */
+  pinSession(sessionId: string, pinned: boolean): Promise<void>;
+  /** §17 round 30: how many sessions one session may have started and running at once (1–8). */
+  sessionsMaxGet(): Promise<number>;
+  sessionsMaxSet(n: number): Promise<number>;
+  /** §17 round 30: the wand — a name from the whole session, or null (no model, empty session, failure). */
+  suggestSessionName(sessionId: string): Promise<string | null>;
   archiveSession(sessionId: string, archived: boolean): Promise<void>;
   promptSession(
     sessionId: string,
@@ -1125,8 +1138,8 @@ interface HvApi {
   setWorkspaceModel(workspaceId: string, m: { provider: string; modelId: string } | null): Promise<void>;
 
   // §13 round 6: configurable built-in custom tools (plan mode, ask_user)
-  builtinsGet(): Promise<{ plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; mcp: boolean; subagents: boolean; workflows: boolean; images: boolean; skills: boolean; coreOff: string[] }>;
-  builtinsSet(t: { plan?: boolean; askUser?: boolean; planAppend?: string; terminal?: boolean; intent?: boolean; browser?: boolean; web?: boolean; document?: boolean; memory?: boolean; memoryAppend?: string; schedules?: boolean; mcp?: boolean; subagents?: boolean; workflows?: boolean; images?: boolean; skills?: boolean; coreOff?: string[] }): Promise<void>;
+  builtinsGet(): Promise<{ plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; sessions: boolean; mcp: boolean; subagents: boolean; workflows: boolean; images: boolean; skills: boolean; coreOff: string[] }>;
+  builtinsSet(t: { plan?: boolean; askUser?: boolean; planAppend?: string; terminal?: boolean; intent?: boolean; browser?: boolean; web?: boolean; document?: boolean; memory?: boolean; memoryAppend?: string; schedules?: boolean; sessions?: boolean; mcp?: boolean; subagents?: boolean; workflows?: boolean; images?: boolean; skills?: boolean; coreOff?: string[] }): Promise<void>;
   /** Read-only display of a built-in tool's real, unmodified prompt (currently "plan" only). */
   builtinPrompt(name: string): Promise<{ text: string }>;
 

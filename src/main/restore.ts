@@ -9,6 +9,7 @@
  * file, so a reopened session can show the same tool cards it did live.
  */
 
+import { SESSION_TOOLS } from "../../pi-runtime/extensions/hv-sessions";
 import { createHash } from "node:crypto";
 import type { LedgerTotal } from "./calls";
 
@@ -45,6 +46,8 @@ export type RestoreItem =
           inspect its child. Absent for every non-delegation card and for a
           blocking (`async:false`) delegation, which has no detached run. */
       asyncId?: string;
+      /** §17 round 30: the session a session-tool card names (its Open button). */
+      sessionTarget?: string;
       /** Round 15: epoch ms — the RESULT's stamp where there is one (when the
           tool finished), else the call's. Not rendered on the card; it is what
           lets a turn ending in a tool call measure its true length. */
@@ -91,6 +94,8 @@ export interface RawMessage {
     name?: unknown;
     description?: unknown;
     replaced?: unknown;
+    /** §17 round 30: a session tool's target, for the card's Open button. */
+    sessionId?: unknown;
   };
   /**
    * Round 15: epoch ms, written by Pi on every message entry. Measured on a real
@@ -305,6 +310,10 @@ export function restoreItems(raw: RawMessage[]): RestoreItem[] {
         // §33: the same lift for a memory card. Gated on the TOOL NAME rather than on the
         // fields, because `name` and `type` are common words that other tools' details could
         // carry — this must never turn some future tool's result into a memory card.
+        // §17 round 30: a session tool's target — gated on the tool name for memory's reason.
+        if (m.toolName && SESSION_TOOLS.includes(m.toolName) && typeof m.details?.sessionId === "string" && m.details.sessionId) {
+          tool.sessionTarget = m.details.sessionId;
+        }
         if (m.toolName?.startsWith("memory_") && typeof m.details?.name === "string" && m.details.name) {
           const sc = m.details.scope === "workspace" ? "workspace" : "global";
           tool.memory = {

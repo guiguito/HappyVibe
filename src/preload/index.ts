@@ -153,6 +153,10 @@ contextBridge.exposeInMainWorld("hv", {
     ipcRenderer.invoke("hv:delete-session", sessionId, terminals),
   sessionTerminals: (sessionId: string) => ipcRenderer.invoke("hv:session-terminals", sessionId),
   renameSession: (sessionId: string, title: string) => ipcRenderer.invoke("hv:rename-session", sessionId, title),
+  pinSession: (sessionId: string, pinned: boolean) => ipcRenderer.invoke("hv:pin-session", sessionId, pinned),
+  suggestSessionName: (sessionId: string) => ipcRenderer.invoke("hv:suggest-session-name", sessionId),
+  sessionsMaxGet: () => ipcRenderer.invoke("hv:sessions-max-get"),
+  sessionsMaxSet: (n: number) => ipcRenderer.invoke("hv:sessions-max-set", n),
   archiveSession: (sessionId: string, archived: boolean) =>
     ipcRenderer.invoke("hv:archive-session", sessionId, archived),
   promptSession: (

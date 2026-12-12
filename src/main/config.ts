@@ -10,6 +10,7 @@ import { customEndpointEnv, type CustomEndpoint } from "./modelsJson";
 import type { WindowRecord } from "./windowLayout";
 import { mcpSecretEnvVar } from "./mcpSecretName";
 import { resolveBypass as resolveBypassPure } from "./bypass";
+import { clampSessionsMax } from "./sessionTools";
 import { PRIVACY_SWITCHES, lockedByEnv, type Env, type SwitchKey } from "./privacySwitches";
 import { OFFICIAL_MARKETPLACE } from "./plugins/officialMarketplace";
 import { mergeTerminalSettings, type TerminalSettings } from "./terminalSettings";
@@ -78,7 +79,7 @@ interface ConfigFile {
   /** §13 round 6: global on/off for built-in custom tools (plan mode, ask_user,
       and §26's grouped Terminal entry). Global only — no per-workspace tier.
       Absent key = on (fail-open default). */
-  builtinTools?: { plan?: boolean; askUser?: boolean; planAppend?: string; terminal?: boolean; intent?: boolean; browser?: boolean; web?: boolean; document?: boolean; memory?: boolean; memoryAppend?: string; schedules?: boolean; mcp?: boolean; subagents?: boolean; workflows?: boolean; images?: boolean; skills?: boolean; coreOff?: string[] };
+  builtinTools?: { plan?: boolean; askUser?: boolean; planAppend?: string; terminal?: boolean; intent?: boolean; browser?: boolean; web?: boolean; document?: boolean; memory?: boolean; memoryAppend?: string; schedules?: boolean; sessions?: boolean; mcp?: boolean; subagents?: boolean; workflows?: boolean; images?: boolean; skills?: boolean; coreOff?: string[] };
   /** §32: the web service main calls for the web tools. Absent = HappyVibe's
       default. Global only, like builtinTools, and read PER CALL rather than at
       spawn — the Pi child never sees the URL or the key, so a change needs no
@@ -88,6 +89,8 @@ interface ConfigFile {
       absent = off — the default is cheaper for short-gap sessions, see
       getLongCache. */
   longCache?: boolean;
+  /** §17 round 30: how many sessions one session may have started and running at once (1–8, default 3). */
+  sessionsMaxRunning?: number;
   /** §9 round 28: global auto-compaction switch; absent = ON (Pi's own default). */
   autoCompaction?: boolean;
   /** Appearance › Density (density.ts). Absent ⇒ comfortable. */
@@ -452,7 +455,7 @@ export function resolveBypass(workspace: string | null | undefined): boolean {
 
 // §13 round 6: global on/off for built-in custom tools. Both default true
 // (fail-open — same convention as HV_BYPASS's persistent setting).
-export function getBuiltinTools(): { plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; mcp: boolean; subagents: boolean; workflows: boolean; images: boolean; skills: boolean; coreOff: string[] } {
+export function getBuiltinTools(): { plan: boolean; askUser: boolean; planAppend: string; terminal: boolean; intent: boolean; browser: boolean; web: boolean; document: boolean; memory: boolean; memoryAppend: string; schedules: boolean; sessions: boolean; mcp: boolean; subagents: boolean; workflows: boolean; images: boolean; skills: boolean; coreOff: string[] } {
   const t = load().builtinTools;
   const plan = t?.plan ?? true;
   // Ask user is independent of Plan mode (2026-10-10): the plan prompt asks in the reply without it.
@@ -469,10 +472,10 @@ export function getBuiltinTools(): { plan: boolean; askUser: boolean; planAppend
   // §33's Memory is three tools over one store, coupled to each other and to nothing else —
   // same grouping argument as the terminal, so one entry.
   // §13 round 27: Workflows ships off (≈5.5k tok/request); an absent key is a user who never chose.
-  return { plan, askUser: t?.askUser ?? true, planAppend: t?.planAppend ?? "", terminal: t?.terminal ?? true, intent: t?.intent ?? true, browser: t?.browser ?? true, web: t?.web ?? true, document: t?.document ?? true, memory: t?.memory ?? true, memoryAppend: t?.memoryAppend ?? "", schedules: t?.schedules ?? true, mcp: t?.mcp ?? true, subagents: t?.subagents ?? true, workflows: t?.workflows ?? false, images: t?.images ?? true, skills: t?.skills ?? true, coreOff: normalizeCoreOff(t?.coreOff) };
+  return { plan, askUser: t?.askUser ?? true, planAppend: t?.planAppend ?? "", terminal: t?.terminal ?? true, intent: t?.intent ?? true, browser: t?.browser ?? true, web: t?.web ?? true, document: t?.document ?? true, memory: t?.memory ?? true, memoryAppend: t?.memoryAppend ?? "", schedules: t?.schedules ?? true, sessions: t?.sessions ?? true, mcp: t?.mcp ?? true, subagents: t?.subagents ?? true, workflows: t?.workflows ?? false, images: t?.images ?? true, skills: t?.skills ?? true, coreOff: normalizeCoreOff(t?.coreOff) };
 }
 
-export function setBuiltinTools(t: { plan?: boolean; askUser?: boolean; planAppend?: string; terminal?: boolean; intent?: boolean; browser?: boolean; web?: boolean; document?: boolean; memory?: boolean; memoryAppend?: string; schedules?: boolean; mcp?: boolean; subagents?: boolean; workflows?: boolean; images?: boolean; skills?: boolean; coreOff?: string[] }): void {
+export function setBuiltinTools(t: { plan?: boolean; askUser?: boolean; planAppend?: string; terminal?: boolean; intent?: boolean; browser?: boolean; web?: boolean; document?: boolean; memory?: boolean; memoryAppend?: string; schedules?: boolean; sessions?: boolean; mcp?: boolean; subagents?: boolean; workflows?: boolean; images?: boolean; skills?: boolean; coreOff?: string[] }): void {
   const cfg = load();
   cfg.builtinTools = { ...cfg.builtinTools, ...t };
   save(cfg);
@@ -586,6 +589,18 @@ export function setImageModel(id: string): void {
   const cfg = load();
   cfg.imageModel = id;
   save(cfg);
+}
+
+/** §17 round 30: the running cap for started sessions. Read per call — changing it needs no respawn. */
+export function getSessionsMaxRunning(): number {
+  return clampSessionsMax(load().sessionsMaxRunning);
+}
+
+export function setSessionsMaxRunning(n: unknown): number {
+  const cfg = load();
+  cfg.sessionsMaxRunning = clampSessionsMax(n);
+  save(cfg);
+  return cfg.sessionsMaxRunning;
 }
 
 export function getLongCache(): boolean {

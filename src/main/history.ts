@@ -23,7 +23,7 @@
  * returns) still holds removed messages; `filterMessages` below drops them.
  */
 
-import { restoreItems, type RawMessage, type RestoreItem } from "./restore";
+import { messageText, restoreItems, type RawMessage, type RestoreItem } from "./restore";
 import { filterMessages, type AgentMessage, type MarkKey } from "../../pi-runtime/extensions/hv-context";
 
 /** The bridge's marks entry type (happyvibe-bridge.ts CONTEXT_MARKS_TYPE). */
@@ -194,6 +194,53 @@ export function contextItems(jsonl: string | null | undefined): RestoreItem[] {
   // the compaction entry, so do the same rather than replaying dropped history.
   const from = cut >= 0 ? cut : path.findLastIndex((e) => e.type === "compaction") + 1;
   return itemsOf(path.slice(from), path);
+}
+
+/** Round 30: every visible item, earlier half then in-context half. */
+export function allItems(jsonl: string | null | undefined): RestoreItem[] {
+  return [...earlierItems(jsonl), ...contextItems(jsonl)];
+}
+
+/** Round 30: the session's first user message (what an empty rename falls back to). */
+export function firstUserText(jsonl: string | null | undefined): string | null {
+  const first = allItems(jsonl).find((it) => it.kind === "user");
+  return first && "text" in first && first.text ? first.text : null;
+}
+
+/**
+ * Round 30: what the wand reads — the first request (500 chars), then the last six
+ * user/assistant texts (600 chars each), oldest first. "" for an empty session.
+ */
+export function sessionDigest(jsonl: string | null | undefined): string {
+  const texts = allItems(jsonl).filter((it): it is Extract<RestoreItem, { kind: "user" | "assistant" }> =>
+    (it.kind === "user" || it.kind === "assistant") && !!it.text);
+  if (texts.length === 0) return "";
+  const first = texts.find((t) => t.kind === "user") ?? texts[0];
+  const tail = texts.slice(-6).filter((t) => t !== first);
+  return [first.text.slice(0, 500), ...tail.map((t) => `${t.kind === "user" ? "User" : "Agent"}: ${t.text.slice(0, 600)}`)].join("\n\n");
+}
+
+/**
+ * Round 30: the last assistant message's text (what `session_status` reports), and the error
+ * it ended with when Pi stopped on one (`stopReason: "error"` + `errorMessage`).
+ */
+export function lastAssistantText(jsonl: string | null | undefined): { text: string | null; error?: string } {
+  const path = leafPath(parseEntries(jsonl));
+  for (let i = path.length - 1; i >= 0; i--) {
+    const m = path[i]!.message as (RawMessage & { stopReason?: string; errorMessage?: string }) | undefined;
+    if (path[i]!.type !== "message" || m?.role !== "assistant") continue;
+    const text = messageText(m.content).trim() || null;
+    return m.stopReason === "error" && m.errorMessage ? { text, error: m.errorMessage } : { text };
+  }
+  return { text: null };
+}
+
+/** Round 30: user and assistant text, for `find_sessions`' content search. */
+export function entriesText(jsonl: string | null | undefined): string {
+  return allItems(jsonl)
+    .map((it) => (it.kind === "user" || it.kind === "assistant" ? it.text : ""))
+    .filter(Boolean)
+    .join("\n");
 }
 
 /**

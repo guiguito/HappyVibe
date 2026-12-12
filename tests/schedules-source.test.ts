@@ -46,7 +46,9 @@ describe("main wires the scheduler to paths it already owns", () => {
   it("a schedule prompting its own run does not count as the user using it", () => {
     // lastUsedAt has to keep meaning "a human touched this" — archivePreviousRun
     // reads exactly that to decide whether a run was adopted and should stay.
-    expect(ipc).toMatch(/if \(!bySchedule\) index\.touch\(sessionId\)/);
+    // §17 round 30: a session tool's prompt is not use either — `byApp` covers both.
+    expect(ipc).toMatch(/const byApp = bySchedule \|\| opts\.source === "session";/);
+    expect(ipc).toMatch(/if \(!byApp\) index\.touch\(sessionId\)/);
   });
 
   it("the busy gate is the workspace's, not the session's", () => {
@@ -140,7 +142,8 @@ describe("a scheduled run shows the prompt it was given", () => {
     // transcript opened straight into the reply — and the restore that would
     // have filled it in from the session file is refused by the "don't clobber
     // a live conversation" guard, because the assistant had already streamed.
-    expect(ipc).toMatch(/if \(bySchedule\) send\("hv:session-prompted", \{ sessionId, text: msg \}\)/);
+    // §17 round 30: also a session tool's prompt, when its target was idle (a busy one queues).
+    expect(ipc).toMatch(/if \(bySchedule \|\| \(byApp && !wasBusy\)\) send\("hv:session-prompted", \{ sessionId, text: msg \}\)/);
   });
 
   it("it is announced BEFORE the send, so it cannot land after the first token", () => {

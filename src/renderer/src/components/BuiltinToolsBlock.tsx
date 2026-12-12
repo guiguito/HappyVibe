@@ -35,6 +35,8 @@ interface Builtins {
   memory: boolean;
   /** §35: the four schedule tools. The scheduler runs regardless — see SchedulesRow. */
   schedules: boolean;
+  /** §17 round 30: the eight session tools. */
+  sessions: boolean;
   /** §33: the user's append to the memory policy (never an override — PromptRow's rule). */
   memoryAppend: string;
   /** §13 round 26: the family switches and Pi's core tools switched off one by one. */
@@ -656,6 +658,56 @@ function SchedulesRow({
   );
 }
 
+/**
+ * §17 round 30 — the eight session tools, and under them the running cap. The cap is read by
+ * main on each start_session call, so changing it needs no respawn (the switch does).
+ */
+function SessionsRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }): React.JSX.Element {
+  const [max, setMax] = useState<number | null>(null);
+  // A local draft, saved on blur or Enter: saving each keystroke turned an emptied box into 1.
+  const [draft, setDraft] = useState("");
+  useEffect(() => {
+    void window.hv.sessionsMaxGet().then((n) => { setMax(n); setDraft(String(n)); }, () => { setMax(3); setDraft("3"); });
+  }, []);
+  const commit = (): void => {
+    if (draft.trim() === "") return setDraft(String(max ?? 3));
+    const n = Number(draft);
+    if (!Number.isFinite(n)) return setDraft(String(max ?? 3));
+    void window.hv.sessionsMaxSet(n).then((v) => { setMax(v); setDraft(String(v)); });
+  };
+  return (
+    <div className="border-b border-line last:border-b-0 px-4 py-3 flex items-center gap-3">
+      <div className="flex-1 min-w-0">
+        <span className="font-bold block">{FAMILY_COPY.sessions.label}</span>
+        <span className="text-xs text-ink-soft">
+          {FAMILY_COPY.sessions.what} Only within this project. Starting and messaging ask you first; a session it
+          started gets none of these tools.
+        </span>
+        <Weight tokens={TOOL_WEIGHTS.families.sessions} />
+        <span className="text-xs text-ink-soft block mt-0.5">{RESPAWN_NOTE}</span>
+        <label className={`mt-2 flex items-center gap-2 text-xs ${on ? "" : "opacity-60"}`}>
+          <span>Started sessions running at once</span>
+          <input
+            type="number"
+            min={1}
+            max={8}
+            disabled={!on || max === null}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
+            }}
+            className="w-14 rounded border border-line bg-card px-1.5 py-0.5 tabular-nums focus:outline-none focus:border-tangerine disabled:cursor-not-allowed"
+          />
+          <span className="text-ink-soft">per session · applies at once</span>
+        </label>
+      </div>
+      <TogglePill on={on} onClick={() => onChange(!on)} />
+    </div>
+  );
+}
+
 export function BuiltinToolsBlock({
   onPlanChange,
 }: {
@@ -764,6 +816,16 @@ export function BuiltinToolsBlock({
             setAskUserError(null);
             void window.hv.builtinsSet({ schedules: on }).then(
               () => patch({ schedules: on }),
+              (e) => setAskUserError(e instanceof Error ? e.message : "Could not save."),
+            );
+          }}
+        />
+        <SessionsRow
+          on={builtins.sessions}
+          onChange={(on) => {
+            setAskUserError(null);
+            void window.hv.builtinsSet({ sessions: on }).then(
+              () => patch({ sessions: on }),
               (e) => setAskUserError(e instanceof Error ? e.message : "Could not save."),
             );
           }}

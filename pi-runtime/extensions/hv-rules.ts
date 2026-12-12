@@ -133,6 +133,10 @@ export const SAFE_TOOLS = new Set([
   // asks the same question twice and teaches people to click through both.
   // schedule_delete is deliberately NOT here: it deletes with no second dialog.
   "schedule_list", "schedule_create", "schedule_update",
+  // §17 round 30: the six session tools that read this project's own sessions or change only
+  // what the sidebar shows. start_session / send_to_session are deliberately NOT here — they
+  // spend and act, so they ask like any tool (hv-sessions.ts SESSION_WRITERS).
+  "find_sessions", "open_session", "pin_session", "session_status", "read_session", "rename_session",
   // §12 (2026-09-26, tintinweb): a steer is a message to a run ALREADY inside the boundary the
   // user approved, so it cannot widen what the child may do; a result read is a read. Both are
   // audited like any other call. `get_subagent_result` with `wait: true` is refused earlier, by

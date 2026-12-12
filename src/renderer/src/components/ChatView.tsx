@@ -5,6 +5,7 @@ import { DUR, EASE, flipChildren, flyGhost, reducedMotion, snapshotRects } from 
 import { usePresence } from "../usePresence";
 import { Unfold } from "./Unfold";
 import { Transcript, type ForkOrigin, type TranscriptItem } from "./Transcript";
+import type { SessionLink } from "./ToolCard";
 import { hasRestorable, rewindDialogBody, tailToolCallIds, type RewindScope } from "../rewind";
 import { FORK_DIALOG, forkScopes } from "../fork";
 import { formatBinding, matchesBinding } from "../shortcuts";
@@ -181,6 +182,8 @@ export function ChatView({
   onFork,
   onLoadEarlier,
   forkOrigin,
+  sessionLink,
+  startedFrom,
   activePlan,
   composerInsert,
   visible = true,
@@ -312,6 +315,10 @@ export function ChatView({
   onLoadEarlier?: () => void;
   /** §17 round 28: the original this session was forked or duplicated from. */
   forkOrigin?: ForkOrigin;
+  /** §17 round 30: Open ‹title› on session-tool cards. */
+  sessionLink?: SessionLink;
+  /** §17 round 30: the "Started from" marker's origin. */
+  startedFrom?: ForkOrigin;
   /** §23 round 9: the session's active plan — the pill's data, null when none. */
   activePlan?: PlanCardData | null;
 }): React.JSX.Element {
@@ -1567,6 +1574,8 @@ export function ChatView({
           onFork={onFork ? openFork : undefined}
           onLoadEarlier={onLoadEarlier}
           forkOrigin={forkOrigin}
+          sessionLink={sessionLink}
+          startedFrom={startedFrom}
           searchQuery={searchOpen ? searchQuery : ""}
           searchActiveIndex={searchActive}
           onSearchTotal={onSearchTotal}

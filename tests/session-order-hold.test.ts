@@ -41,3 +41,9 @@ it("the delete dialog leads with the session's title and warns when it is runnin
   expect(dialog).toMatch(/<h2[^>]*>&ldquo;\{confirmDelete\.title\}&rdquo;<\/h2>/);
   expect(dialog).toMatch(/busy\[confirmDelete\.id\] && \([\s\S]{0,300}RUNNING_DELETE_WARNING/);
 });
+
+it("§17 round 30: pinning under the pointer does not move the row until the pointer leaves", () => {
+  const frozen = ["a", "b", "c"];
+  const resorted = [{ ...s("c", "2026-01-01T00:00:00Z"), pinnedAt: "2026-12-12T00:00:00Z" }, s("a", "2026-01-03T00:00:00Z"), s("b", "2026-01-02T00:00:00Z")];
+  expect(holdOrder(resorted, frozen).map((r) => r.id)).toEqual(["a", "b", "c"]);
+});

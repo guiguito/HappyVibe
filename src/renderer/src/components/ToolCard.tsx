@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SESSION_TOOLS } from "../../../../pi-runtime/extensions/hv-sessions";
 import { REVEAL_IN_FILE_MANAGER } from "../platformCopy";
 import { Unfold } from "./Unfold";
 import { MEMORY_TYPE_LABEL } from "../memoryFact";
@@ -65,6 +66,22 @@ export interface ToolCardData {
    * the card says so and does not expand.
    */
   preFork?: boolean;
+  /** §17 round 30: the session a session-tool card names (restored; a live card reads `result.details`). */
+  sessionTarget?: string;
+}
+
+/** §17 round 30: resolves a session id or prefix to the button's title and its open action; null once it is gone. */
+export type SessionLink = (ref: string) => { title: string; onOpen: () => void } | null;
+
+/**
+ * §17 round 30: which session this card names. The restored field first, else the live result's
+ * `details.sessionId` — gated on the tool name, so another tool's `details` never grows a button.
+ */
+export function sessionTargetOf(card: Pick<ToolCardData, "toolName" | "result" | "sessionTarget">): string | undefined {
+  if (!SESSION_TOOLS.includes(card.toolName)) return undefined;
+  if (card.sessionTarget) return card.sessionTarget;
+  const id = (card.result as { details?: { sessionId?: unknown } } | undefined)?.details?.sessionId;
+  return typeof id === "string" && id ? id : undefined;
 }
 
 const STATUS: Record<ToolCardData["status"], { dot: string; label: string }> = {
@@ -873,8 +890,11 @@ export function ToolCard({
   sessionId,
   onOpenFile,
   onOpenOriginal,
+  sessionLink,
 }: {
   card: ToolCardData;
+  /** §17 round 30: the Open ‹title› button on a session-tool card. */
+  sessionLink?: SessionLink;
   /** W2.2: session workspace — card paths resolve against it. */
   workspace?: string | null;
   /** §12 (2026-08-30): needed only by the subagent card, which inspects a
@@ -992,6 +1012,22 @@ export function ToolCard({
           The whole promise is that nothing is saved behind your back, so the memory has to be
           visible where the save happened — a JSON envelope three clicks away is not that. */}
       <MemoryCardBody card={card} workspaceId={workspace ?? null} />
+      {/* §17 round 30: the session this call started or named, one click away — by its CURRENT title. */}
+      {(() => {
+        const ref = sessionTargetOf(card);
+        const link = ref && card.status === "done" ? sessionLink?.(ref) : null;
+        return link ? (
+          <div className="border-t-2 border-line px-3.5 py-2">
+            <button
+              type="button"
+              onClick={link.onOpen}
+              className="rounded-lg border-2 border-line bg-card px-2.5 py-1 text-[11px] font-bold text-ink-soft hover:text-ink hover:bg-paper-deep cursor-pointer shadow-sticker"
+            >
+              {`Open ${link.title}`}
+            </button>
+          </div>
+        ) : null;
+      })()}
       {/* §7 round 12: a screenshot is a picture, not a base64 wall. Shown on the
           card itself rather than behind `details` — the agent took it TO be
           looked at, and hiding it is what made the feature read as missing. */}

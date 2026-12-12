@@ -3224,8 +3224,18 @@ export default function App(): React.JSX.Element {
   };
 
   // §17 round 28: the "Forked from" marker names the original's CURRENT title, or none when it is gone.
+  /** §17 round 30: Open ‹title› on a session-tool card — an id or 8-char prefix, by CURRENT title. */
+  const sessionLink = (ref: string): { title: string; onOpen: () => void } | null => {
+    const r = ref.toLowerCase();
+    const hits = sessions.filter((x) => x.id.toLowerCase() === r || (r.length >= 8 && x.id.toLowerCase().startsWith(r)));
+    const t = hits.length === 1 ? hits[0] : undefined;
+    return t ? { title: t.title, onOpen: () => void selectSession(t.id) } : null;
+  };
+
   const forkOriginOf = (sid: string): ForkOrigin | undefined => {
-    const from = sessions.find((x) => x.id === sid)?.forkedFrom?.sessionId;
+    const me = sessions.find((x) => x.id === sid);
+    // §17 round 30: a started session's marker opens the session that started it.
+    const from = me?.forkedFrom?.sessionId ?? me?.startedBy;
     if (!from) return undefined;
     const orig = sessions.find((x) => x.id === from);
     return { title: orig?.title ?? null, onOpen: orig ? () => void selectSession(from) : undefined };
@@ -3720,6 +3730,7 @@ export default function App(): React.JSX.Element {
         onNewSession={newSession}
         onSelectSession={selectSession}
         onRenameSession={(id, title) => window.hv.renameSession(id, title)}
+        onPinSession={(id, pinned) => void window.hv.pinSession(id, pinned).catch(surface)}
         onArchiveSession={(id, archived) => window.hv.archiveSession(id, archived)}
         onDeleteSession={async (id) => {
           // §26: the terminals this session started outlive it unless the user
@@ -4010,6 +4021,8 @@ export default function App(): React.JSX.Element {
                     onExportHtml={exportSessionHtml}
                     onDuplicate={(sid) => void duplicateSession(sid)}
                     canDuplicate={(sid) => !busy[sid]}
+                    isPinned={(sid) => !!sessions.find((x) => x.id === sid)?.pinnedAt}
+                    onPin={(sid, pinned) => void window.hv.pinSession(sid, pinned).catch(surface)}
                     onRename={(tab, title) => {
                       // §7 round 12: a chat tab renames the SESSION — the
                       // sidebar row changes with it, because it is the
@@ -4374,6 +4387,9 @@ export default function App(): React.JSX.Element {
                 onFork={(it, scope) => void forkFrom(it, scope)}
                 onLoadEarlier={() => void loadEarlier(sid)}
                 forkOrigin={forkOriginOf(sid)}
+                sessionLink={sessionLink}
+                // §17 round 30: rendered by the Transcript, so a session followed live gets it too.
+                startedFrom={sessions.find((x) => x.id === sid)?.startedBy && !sessions.find((x) => x.id === sid)?.forkedFrom ? forkOriginOf(sid) : undefined}
                 activePlan={activePlan[sid] ?? null}
               />
             </div>

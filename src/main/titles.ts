@@ -34,20 +34,39 @@ export function buildTitlePrompt(firstUserMessage: string, append = ""): string 
   return append.trim() ? `${base}\n\n${append.trim()}` : base;
 }
 
-export function generateTitle(
-  runtimeDir: string,
-  workspace: string,
-  firstUserMessage: string,
-  opts: {
-    model?: { provider: string; modelId: string } | null;
-    /** §19: the user's own addition to the prompt, appended never substituted. */
-    append?: string;
-    env?: Record<string, string>;
-    /** Round 15: where to record that this call happened. Optional — a caller
-        without a log still gets its title, it just goes unrecorded. */
-    onDone?: (o: { model: { provider: string; modelId: string }; promptChars: number; outputChars: number; ok: boolean; appended: boolean }) => void;
-  } = {}
-): Promise<string | null> {
+/**
+ * §17 round 30 — the wand's prompt: a name for what the session is about NOW, from its first
+ * request plus its latest turns. Exported for the same verbatim-display reason as
+ * buildTitlePrompt, and parsed by the same runner, so the append goes AFTER the instruction.
+ */
+export function buildSuggestPrompt(digest: string, append = ""): string {
+  const base =
+    "Write a short title (3 to 7 words, in the language of the session, no emoji, no quotes, " +
+    "no trailing period) for this coding session, saying what it is about now — not only how it started:" +
+    `\n\n${digest}\n\nReply with ONLY the title.`;
+  return append.trim() ? `${base}\n\n${append.trim()}` : base;
+}
+
+type TitleOpts = {
+  model?: { provider: string; modelId: string } | null;
+  /** §19: the user's own addition to the prompt, appended never substituted. */
+  append?: string;
+  env?: Record<string, string>;
+  /** Round 15: where to record that this call happened. Optional — a caller
+      without a log still gets its title, it just goes unrecorded. */
+  onDone?: (o: { model: { provider: string; modelId: string }; promptChars: number; outputChars: number; ok: boolean; appended: boolean }) => void;
+};
+
+export function generateTitle(runtimeDir: string, workspace: string, firstUserMessage: string, opts: TitleOpts = {}): Promise<string | null> {
+  return runTitleCall(runtimeDir, workspace, buildTitlePrompt(firstUserMessage, opts.append ?? ""), opts);
+}
+
+/** §17 round 30: the wand — same one-shot, same model, same clean-up, a different prompt. */
+export function suggestTitle(runtimeDir: string, workspace: string, digest: string, opts: TitleOpts = {}): Promise<string | null> {
+  return runTitleCall(runtimeDir, workspace, buildSuggestPrompt(digest, opts.append ?? ""), opts);
+}
+
+function runTitleCall(runtimeDir: string, workspace: string, prompt: string, opts: TitleOpts): Promise<string | null> {
   // §16 finding 7 (2026-08-29): no configured model means NO call. This used
   // to fall back to a hardcoded deepseek/deepseek-v4-flash, so a user with no
   // DeepSeek key got a silent failure — and one WITH a key was billed for a
@@ -56,7 +75,7 @@ export function generateTitle(
   const model = opts.model;
   if (!model) return Promise.resolve(null);
   const append = opts.append ?? "";
-  const prompt = buildTitlePrompt(firstUserMessage, append);
+  if (!prompt) return Promise.resolve(null);
   return new Promise((resolve) => {
     const child = spawn(
       nodeExecPath(),

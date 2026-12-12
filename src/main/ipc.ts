@@ -31,7 +31,7 @@ import {
   customKeyStatus, getWorkspaceBypass, getGlobalFileRewind, setGlobalFileRewind, getWorkspaceFileRewind, setWorkspaceFileRewind, resolveFileRewind, installBuiltinAgents, listCustomEndpoints, providerEnv, providerKeyStatus, removeCustomEndpoint, removeProviderKey,
   saveCustomEndpoint, setAgentEnabled, setLinkedPromptTemplateDirs, setLinkedSkillDirs, writeSubagentSettings, writeTintinwebSettings, getAutoCompaction, setAutoCompaction, writePiCompactionSetting, writePiRetrySetting, setDensity, setColorScheme,
   resolveBypass, rulesFile, sessionDir, snapshotDir, setBuiltinTools, setDefaultModel, setGlobalBypass, setLongCache, setOnboardingSeen,
-  getStarNudgeUntil, snoozeStarNudge,
+  getStarNudgeUntil, snoozeStarNudge, getSessionsMaxRunning, setSessionsMaxRunning,
   setProviderKey, setWorkspaceBypass, setMcpSecret, removeMcpSecrets, getShortcuts, setShortcuts, getMcpRulesMigrated, setMcpRulesMigrated,
   listMarketplaces, addMarketplace, removeMarketplace, OFFICIAL_MARKETPLACE,
   getTerminalSettings, setTerminalSettings,
@@ -108,7 +108,8 @@ import { statusUnchanged, type SubagentStatus } from "./subagentStatus";
 import { readChildTrace } from "./subagentThinking";
 import { EventLog } from "./log";
 import { aggregate, type AnalyticsFilter } from "./analytics";
-import { buildTitlePrompt, generateTitle } from "./titles";
+import { buildTitlePrompt, generateTitle, suggestTitle } from "./titles";
+import { archivedRefusal, startSessionWith, stripProvenance, searchSessions, access, builtinsForSession, capRefusal, cleanTitle, contentMatches, inProject, parseSessionEnvelope, provenance, renderFind, renderStatus, renderTranscriptPage, resolveRef, sentAnswer, sessionPermissionSummary, sessionState, startedAnswer, type SessionEnvelope, type SessionState } from "./sessionTools";
 import { promptCommand, type PromptBehavior, type PromptImage } from "./pi/commands";
 import { clearedTexts, promptOutcome, type PromptDisposition } from "./pi/promptOutcome";
 import { describePromptRefusal } from "./providerError";
@@ -139,7 +140,7 @@ import { buildTerminalPrompt } from "../../pi-runtime/extensions/hv-terminal";
 import { buildMemoryPrompt } from "../../pi-runtime/extensions/hv-memory";
 import { expandedHash, pairPromptTemplateItems, restoreItems, type RestoreItem } from "./restore";
 import { inlineMentionPaths, willExpand } from "./promptTemplateMentions";
-import { compactionInfo, compactionReason, contextItems, earlierItems, userEntryAt } from "./history";
+import { allItems, compactionInfo, compactionReason, contextItems, earlierItems, entriesText, firstUserText, lastAssistantText, sessionDigest, userEntryAt } from "./history";
 import { globalAppendFile, readAppend, writeAppend } from "./appendSystem";
 import { isMcpServerOff, readMcpFile, withoutOffFlag, writeMcpServer, serverNameInFiles, type McpServerConfig } from "./mcp";
 import { coalescer, configErrorFor, piMcpList, piMcpLogin, piMcpLogout, removeServerInOrder, statusFromList, type PiCliOpts } from "./mcpPi";
@@ -1093,7 +1094,8 @@ export function registerIpc(
       agentShell: platform.agentShell().shell,
       // §13 round 6: global on/off for built-in custom tools, re-applied on
       // every (re)spawn — mirrors bypass, but global-only (no workspace tier).
-      builtinTools: builtins,
+      // §17 round 30: a session a session tool started gets none of the eight tools.
+      builtinTools: builtinsForSession(builtins, sessionId ? index.get(sessionId) : undefined),
       memoryGlobalDir,
       memoryWorkspaceDir,
       // Prompt-cache retention: global, spawn-time (PI_CACHE_RETENTION).
@@ -1219,8 +1221,24 @@ export function registerIpc(
       return undefined;
     }
   };
+  /** §17 round 30: a send_to_session prompt names its target by title (same choke point). */
+  const nameSessionTarget = (r: { sessionId?: string; title?: string }): string | undefined => {
+    if (!r.title || !r.title.includes("send_to_session") || !r.sessionId) return undefined;
+    const caller = index.get(r.sessionId);
+    if (!caller) return undefined;
+    try {
+      const p = JSON.parse(r.title) as Record<string, unknown>;
+      const named = sessionPermissionSummary(p, (ref) => {
+        const hit = resolveRef(ref, sessionPool(caller));
+        return "meta" in hit ? hit.meta.title : undefined;
+      });
+      return named === null ? undefined : JSON.stringify({ ...p, summary: named });
+    } catch {
+      return undefined;
+    }
+  };
   const stampPrompt = <T extends { sessionId?: string; title?: string }>(r: T): T & { promptWindowId?: number } => {
-    const named = nameSchedule(r.title);
+    const named = nameSchedule(r.title) ?? nameSessionTarget(r);
     const base = named === undefined ? r : { ...r, title: named };
     const id = promptWindowFor(
       r.sessionId === UTILITY ? undefined : r.sessionId,
@@ -2489,6 +2507,14 @@ export function registerIpc(
       // §35: the four schedule tools. Blocking, like hv.plan-write, and main
       // ALWAYS answers — a branch that returns without respondUi hangs the
       // bridge, and an unanswered tool call hangs the whole turn.
+      // §17 round 30: the eight session tools. Blocking, and main ALWAYS answers.
+      const sessEnv = parseSessionEnvelope(r as { method?: string; title?: string });
+      if (sessEnv) {
+        void answerSessionTool(sessionId, sessEnv)
+          .catch((e: unknown) => `ERROR: ${e instanceof Error ? e.message : String(e)}`)
+          .then((v) => client.respondUi(r.id, { value: v }));
+        return;
+      }
       const sched = parseScheduleEnvelope(r as { method?: string; title?: string });
       if (sched) {
         void (async () => {
@@ -3406,7 +3432,8 @@ export function registerIpc(
   // V2.C2: permanent delete — confirm happens renderer-side. Stop first if
   // live (same stats/session.end capture as close), drop the index entry,
   // delete the Pi session file (sessionDir-confined; missing file fine).
-  ipcMain.handle("hv:delete-session", async (_e, sessionId: string, terminals_?: "stop" | "keep") => {
+  /** Everything a session leaves behind, removed — the trash's Delete and a failed start_session (§17 round 30). */
+  const discardSession = async (sessionId: string, terminals_?: "stop" | "keep"): Promise<void> => {
     sessionGrants.forget(sessionId);
     const meta = index.get(sessionId);
     if (!meta) return;
@@ -3424,11 +3451,29 @@ export function registerIpc(
     void log.append({ type: "session.delete", sessionId, workspaceId: meta.workspaceId });
     forgetSessionFeatures(sessionId);
     sessionsChanged();
-  });
+  };
+
+  ipcMain.handle("hv:delete-session", (_e, sessionId: string, terminals_?: "stop" | "keep") => discardSession(sessionId, terminals_));
 
   ipcMain.handle("hv:rename-session", (_e, sessionId: string, title: string) => {
-    index.update(sessionId, { title: title.trim() || "Untitled", titleSource: "user" });
+    const t = cleanTitle(typeof title === "string" ? title : "");
+    if (t) {
+      index.update(sessionId, { title: t, titleSource: "user" });
+      return sessionsChanged();
+    }
+    // §17 round 30: an EMPTY name gives the automatic one back — the first message until
+    // the title call lands again (when AI chat titles is on), never a made-up placeholder.
+    const meta = index.get(sessionId);
+    if (!meta) return;
+    // A started session's first message carries the provenance line; the name is the task after it.
+    const raw = firstUserText(readSessionFile(sessionDir(), meta.piSessionFile));
+    const first = raw ? stripProvenance(raw) : null;
+    index.update(sessionId, { title: first ? truncateTitle(first) : "New session", titleSource: "fallback" });
     sessionsChanged();
+    if (first) {
+      firstPrompt.set(sessionId, first);
+      maybeTitle(sessionId);
+    }
   });
 
   // ── §35 Schedules ────────────────────────────────────────────────────────
@@ -3659,7 +3704,32 @@ export function registerIpc(
     // had no answer. endSession also captures the final stats the §19 ledger
     // reads, so an archived session's spend is recorded rather than lost.
     if (archived && manager.get(sessionId)) await endSession(sessionId);
-    index.update(sessionId, { archived });
+    // §17 round 30: archiving unpins (deleting removes the record, pin and all).
+    index.update(sessionId, archived ? { archived, pinnedAt: undefined } : { archived });
+    sessionsChanged();
+  });
+
+  // §17 round 30: the wand. The title's one-shot with a different prompt, on the same model,
+  // logged the same way — and NOT gated on the AI-titles switch: that switch stops the call
+  // that fires unasked, and this one fires only on a click.
+  ipcMain.handle("hv:suggest-session-name", async (_e, sessionId: string): Promise<string | null> => {
+    const meta = index.get(sessionId);
+    if (!meta) return null;
+    const digest = sessionDigest(readSessionFile(sessionDir(), meta.piSessionFile));
+    if (!digest) return null;
+    const task = getAssistantTasks().title;
+    return suggestTitle(piRuntimeDir(), meta.workspaceId, digest, {
+      model: task.model ?? resolveSpawnModel(meta.workspaceId, sessionId),
+      append: task.append,
+      env: { ...providerEnv(), PI_CODING_AGENT_DIR: agentDir() },
+      onDone: oneShot("title", meta.workspaceId, sessionId),
+    });
+  });
+
+  // §17 round 30: pin to the top of its project, or unpin. Not a use: lastUsedAt is untouched.
+  ipcMain.handle("hv:pin-session", (_e, sessionId: string, pinned: boolean) => {
+    if (!index.get(sessionId)) return;
+    index.update(sessionId, { pinnedAt: pinned ? new Date().toISOString() : undefined });
     sessionsChanged();
   });
 
@@ -3690,9 +3760,12 @@ export function registerIpc(
     mentions?: string[],
     openFiles?: string[],
     documents?: string[],
-    opts: { source?: "user" | "schedule" } = {},
+    opts: { source?: "user" | "schedule" | "session" } = {},
   ): Promise<{ warnings: string[]; disposition: PromptDisposition }> => {
     const bySchedule = opts.source === "schedule";
+    // §17 round 30: a session tool's prompt is, like a schedule's, not the user's — no touch,
+    // no first-prompt title, and main draws the bubble. `bySchedule` keeps §39's meaning only.
+    const byApp = bySchedule || opts.source === "session";
     if (behavior !== undefined && behavior !== "steer" && behavior !== "followUp") {
       throw new Error("Invalid prompt behavior");
     }
@@ -3733,9 +3806,9 @@ export function registerIpc(
     // meaning "the human touched this", because that is exactly what
     // archivePreviousRun reads to decide whether the user adopted a run and it
     // should therefore be left in the sidebar.
-    if (!bySchedule) index.touch(sessionId);
+    if (!byApp) index.touch(sessionId);
     sessionsChanged();
-    if (!bySchedule && meta?.titleSource === "fallback" && !firstPrompt.has(sessionId) && meta.title === "New session") {
+    if (!byApp && meta?.titleSource === "fallback" && !firstPrompt.has(sessionId) && meta.title === "New session") {
       firstPrompt.set(sessionId, msg);
       index.update(sessionId, { title: truncateTitle(msg) }); // fallback until generation lands
       sessionsChanged();
@@ -3903,7 +3976,9 @@ export function registerIpc(
     // Pushed BEFORE the send so it cannot land after the first streamed token,
     // and it carries the TYPED text rather than `outgoing`: the user sees what
     // they wrote, exactly as the composer shows it.
-    if (bySchedule) send("hv:session-prompted", { sessionId, text: msg });
+    // §17 round 30: a session tool's follow-up to a BUSY session is queued by Pi, and the
+    // renderer draws a queued message on delivery — drawing it here too would show it twice.
+    if (bySchedule || (byApp && !wasBusy)) send("hv:session-prompted", { sessionId, text: msg });
     // Round 27: never refused for "already processing" — Pi ignores streamingBehavior when
     // idle, and its disposition says what it did. A follow-up keeps its own behavior.
     // §39: a prompt that started no turn of its own must not leave one open.
@@ -3932,9 +4007,168 @@ export function registerIpc(
       activity.restoreBusy(sessionId, wasBusy);
     }
     // The composer guessed "busy" and sent a steer, but Pi started a turn: nothing drew the bubble.
-    if (behavior === "steer" && out.disposition === "started" && !bySchedule) send("hv:session-prompted", { sessionId, text: msg });
+    if (behavior === "steer" && out.disposition === "started" && !byApp) send("hv:session-prompted", { sessionId, text: msg });
     return { warnings, disposition: out.disposition };
   };
+
+  // ── §17 round 30: the session tools ─────────────────────────────────────
+  //
+  // Every rule lives here and in sessionTools.ts, never in the bridge: the bridge has no idea
+  // which project a session belongs to. Scope = the caller's project and its worktrees.
+
+  /** The caller's project, minus the caller — the only sessions any tool can see. */
+  const sessionPool = (caller: SessionMeta): SessionMeta[] =>
+    index.list().filter((s) => s.id !== caller.id && inProject((p) => normPath(worktrees.projectOf(p)), caller, s));
+
+  const stateOf = (id: string): SessionState =>
+    sessionState({ busy: activity.isBusy(id), pending: pendingUi.counts(UTILITY)[id] ?? 0, alive: !!manager.get(id) });
+
+  /**
+   * Create a session in the caller's own folder, titled by the tool, with the caller's model and
+   * thinking overrides (a fork's inheritance), and send it the prompt. A failure after the
+   * create removes it — no ghost row.
+   */
+  const startSession = async (caller: SessionMeta, e: { title: string; prompt: string; pin: boolean }): Promise<SessionMeta> => {
+    await ensureDefaultModel();
+    return startSessionWith(
+      {
+        create: (ws) => index.create(ws),
+        update: (id, patch) => void index.update(id, patch),
+        start: async (meta) => {
+          await startClient(meta, false);
+          sessionsChanged();
+        },
+        prompt: async (id, text) => {
+          await promptSession(id, text, undefined, undefined, undefined, undefined, undefined, { source: "session" });
+        },
+        discard: (id) => discardSession(id, "stop"),
+        get: (id) => index.get(id),
+      },
+      caller,
+      e,
+    );
+  };
+
+  /** Starts each caller has in flight — booting, not yet busy — counted against the running cap. */
+  const startsInFlight = new Map<string, number>();
+
+  /** One session-tool envelope → the string the model reads. Errors start `ERROR:` and say what to do. */
+  const answerSessionTool = async (callerId: string, env: SessionEnvelope): Promise<string> => {
+    const caller = index.get(callerId);
+    if (!caller) return "ERROR: this session is gone.";
+    // No nesting. The spawn already withholds the tools (builtinsForSession); this is the second layer.
+    if (caller.startedBy && (env.kind === "hv.session-start" || env.kind === "hv.session-send")) {
+      return "ERROR: a session started by another session cannot start or message sessions. Tell the user they can do it themselves.";
+    }
+    const pool = sessionPool(caller);
+    const target = (ref: string): SessionMeta | string => {
+      if (ref.trim().toLowerCase() === caller.id.toLowerCase() || (ref.trim().length >= 8 && caller.id.startsWith(ref.trim().toLowerCase()))) {
+        return "That is this session. Use find_sessions to pick another one.";
+      }
+      const r = resolveRef(ref, pool);
+      return "meta" in r ? r.meta : r.error;
+    };
+    switch (env.kind) {
+      case "hv.session-find": {
+        const live = pool.filter((s) => !s.archived);
+        const q = env.query;
+        const byTitle = q ? live.filter((s) => contentMatches(s.title, q) || s.title.toLowerCase().includes(q.toLowerCase())) : live;
+        const order = (a: SessionMeta, b: SessionMeta): number => (b.lastUsedAt ?? b.updatedAt).localeCompare(a.lastUsedAt ?? a.updatedAt);
+        byTitle.sort(order);
+        // Content search only for what the titles left room for — prefiltered, async, stopping early.
+        const rest = q && byTitle.length < env.limit
+          ? await searchSessions(live.filter((s) => !byTitle.includes(s)).sort(order), q, env.limit - byTitle.length, {
+              readRaw: async (s) => {
+                const f = sessionFilePath(sessionDir(), s.piSessionFile);
+                return f ? fs.promises.readFile(f, "utf8").catch(() => null) : null;
+              },
+              textOf: entriesText,
+            })
+          : [];
+        const hits = [...byTitle, ...rest].slice(0, env.limit);
+        return renderFind(hits.map((s) => ({
+          meta: s,
+          state: stateOf(s.id),
+          ...(normPath(s.workspaceId) !== normPath(worktrees.projectOf(s.workspaceId)) ? { worktree: `worktree ${path.basename(s.workspaceId)}` } : {}),
+        })));
+      }
+      case "hv.session-open": {
+        const t = target(env.ref);
+        if (typeof t === "string") return `ERROR: ${t}`;
+        if (env.pin) index.update(t.id, { pinnedAt: t.pinnedAt ?? new Date().toISOString() });
+        sessionsChanged();
+        send("hv:show-session", { sessionId: t.id, workspaceId: t.workspaceId });
+        return `Opened “${t.title}” for the user${env.pin ? " and pinned it" : ""}. Nothing was sent to it.`;
+      }
+      case "hv.session-pin": {
+        const t = target(env.ref);
+        if (typeof t === "string") return `ERROR: ${t}`;
+        const archived = archivedRefusal(caller, t);
+        if (archived) return `ERROR: ${archived}`;
+        index.update(t.id, { pinnedAt: env.pinned ? (t.pinnedAt ?? new Date().toISOString()) : undefined });
+        sessionsChanged();
+        return env.pinned ? `Pinned “${t.title}” to the top of the project.` : `Unpinned “${t.title}”.`;
+      }
+      case "hv.session-start": {
+        // Pi runs tool calls in parallel: a start still booting is not busy yet, so starts in
+        // flight count too — reserved BEFORE the first await, released in finally.
+        const running = index.list().filter((s) => s.startedBy === caller.id && activity.isBusy(s.id)).length;
+        const inFlight = startsInFlight.get(caller.id) ?? 0;
+        const refusal = capRefusal(running + inFlight, getSessionsMaxRunning());
+        if (refusal) return `ERROR: ${refusal}`;
+        startsInFlight.set(caller.id, inFlight + 1);
+        try {
+          const made = await startSession(caller, env);
+          return startedAnswer(made.title, made.id);
+        } finally {
+          const left = (startsInFlight.get(caller.id) ?? 1) - 1;
+          if (left > 0) startsInFlight.set(caller.id, left);
+          else startsInFlight.delete(caller.id);
+        }
+      }
+      case "hv.session-send": {
+        const t = target(env.ref);
+        if (typeof t === "string") return `ERROR: ${t}`;
+        const archived = archivedRefusal(caller, t);
+        if (archived) return `ERROR: ${archived}`;
+        await promptSession(t.id, provenance("sent", caller.title, env.message), "followUp", undefined, undefined, undefined, undefined, { source: "session" });
+        // Re-read: a parallel send from the same caller may have written it since `caller` was read.
+        const sentTo = index.get(caller.id)?.sentTo ?? [];
+        if (!sentTo.includes(t.id)) index.update(caller.id, { sentTo: [...sentTo, t.id] });
+        return sentAnswer(t.title);
+      }
+      case "hv.session-status": {
+        const t = target(env.ref);
+        if (typeof t === "string") return `ERROR: ${t}`;
+        const level = access("status", caller, t);
+        if (level !== "full" && level !== "sent") return `ERROR: ${level}`;
+        const last = lastAssistantText(readSessionFile(sessionDir(), t.piSessionFile));
+        return renderStatus(
+          { meta: t, state: stateOf(t.id), lastReply: last.text, ...(last.error ? { error: last.error } : {}), ...(level === "full" ? { costUsd: runCost(t.id) } : {}) },
+          level,
+        );
+      }
+      case "hv.session-read": {
+        const t = target(env.ref);
+        if (typeof t === "string") return `ERROR: ${t}`;
+        const level = access("read", caller, t);
+        if (level !== "full") return `ERROR: ${level}`;
+        return renderTranscriptPage(allItems(readSessionFile(sessionDir(), t.piSessionFile)), env.before, env.limit);
+      }
+      case "hv.session-rename": {
+        const t = target(env.ref);
+        if (typeof t === "string") return `ERROR: ${t}`;
+        const level = access("rename", caller, t);
+        if (level !== "full") return `ERROR: ${level}`;
+        index.update(t.id, { title: env.title, titleSource: "user" });
+        sessionsChanged();
+        return `Renamed it “${env.title}”.`;
+      }
+    }
+  };
+
+  ipcMain.handle("hv:sessions-max-get", () => getSessionsMaxRunning());
+  ipcMain.handle("hv:sessions-max-set", (_e, n: unknown) => setSessionsMaxRunning(n));
 
   ipcMain.handle(
     "hv:prompt-session",
