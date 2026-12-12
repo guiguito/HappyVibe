@@ -44,6 +44,8 @@ export type RestoredMessage =
       /** §12 (2026-08-30): an async delegation's run id, so a reopened card can
        *  inspect its child's transcript. */
       asyncId?: string;
+      /** §17 round 30: the session a session-tool card names — named here for this file's rule. */
+      sessionTarget?: string;
       /** §33: a memory card's scope/type/name/description. NAMED here deliberately — this
        *  file's own rule is that a field main sends which is not named here is dropped in
        *  silence, which is how a reopened delegation card once lost its id. */
@@ -87,6 +89,7 @@ export function toTranscriptItems(
           // upstream for its child's transcript with.
           asyncId: m.asyncId,
           memory: m.memory,
+          sessionTarget: m.sessionTarget,
         },
       };
     }

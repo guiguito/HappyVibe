@@ -46,6 +46,13 @@ export function forkMarkerIndex(items: Array<{ ts?: number }>, atMs: number): nu
 /** One copy for the marker's plain text and its clickable-title variant (Transcript.tsx). */
 export const FORK_MARKER_PREFIX = "Forked from";
 
+/** §17 round 30: the same marker on a session a session tool started. */
+export const STARTED_MARKER_PREFIX = "Started from";
+
+export function startedMarkerCopy(starterTitle: string | null): string {
+  return `${STARTED_MARKER_PREFIX} ${starterTitle ?? "a deleted session"}`;
+}
+
 /** `null` = the original no longer exists. */
 export function forkMarkerCopy(originalTitle: string | null): string {
   return `${FORK_MARKER_PREFIX} ${originalTitle ?? "a deleted session"}`;

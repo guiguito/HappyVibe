@@ -2914,6 +2914,9 @@ export default function App(): React.JSX.Element {
             if (x.kind === "tool") items[k] = { ...x, card: { ...x.card, preFork: true } };
           }
           items.splice(at, 0, { kind: "forkMarker", fromId: meta.forkedFrom.sessionId, id: idCounter.current++ });
+        } else if (meta.startedBy) {
+          // §17 round 30: a session a session tool started says so at its top, and opens its starter.
+          items.splice(0, 0, { kind: "forkMarker", fromId: meta.startedBy, started: true, id: idCounter.current++ });
         }
         // §14 round 6: the skills chip's "used" marks came only from live hv.skill
         // notifies, so a REOPENED session reported "0 used" while its own restored
@@ -3224,8 +3227,18 @@ export default function App(): React.JSX.Element {
   };
 
   // §17 round 28: the "Forked from" marker names the original's CURRENT title, or none when it is gone.
+  /** §17 round 30: Open ‹title› on a session-tool card — an id or 8-char prefix, by CURRENT title. */
+  const sessionLink = (ref: string): { title: string; onOpen: () => void } | null => {
+    const r = ref.toLowerCase();
+    const hits = sessions.filter((x) => x.id.toLowerCase() === r || (r.length >= 8 && x.id.toLowerCase().startsWith(r)));
+    const t = hits.length === 1 ? hits[0] : undefined;
+    return t ? { title: t.title, onOpen: () => void selectSession(t.id) } : null;
+  };
+
   const forkOriginOf = (sid: string): ForkOrigin | undefined => {
-    const from = sessions.find((x) => x.id === sid)?.forkedFrom?.sessionId;
+    const me = sessions.find((x) => x.id === sid);
+    // §17 round 30: a started session's marker opens the session that started it.
+    const from = me?.forkedFrom?.sessionId ?? me?.startedBy;
     if (!from) return undefined;
     const orig = sessions.find((x) => x.id === from);
     return { title: orig?.title ?? null, onOpen: orig ? () => void selectSession(from) : undefined };
@@ -4377,6 +4390,7 @@ export default function App(): React.JSX.Element {
                 onFork={(it, scope) => void forkFrom(it, scope)}
                 onLoadEarlier={() => void loadEarlier(sid)}
                 forkOrigin={forkOriginOf(sid)}
+                sessionLink={sessionLink}
                 activePlan={activePlan[sid] ?? null}
               />
             </div>
