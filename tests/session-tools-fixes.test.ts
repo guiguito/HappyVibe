@@ -108,3 +108,25 @@ describe("the deferred minors, fixed", async () => {
     expect(t).toMatch(/onFill=\{\(name\) => setEditing\(\(cur\) => \(cur\?\.tab === id \? \{ tab: id, draft: name \} : cur\)\)\}/);
   });
 });
+
+describe("GUI-pass findings (2026-12-12)", async () => {
+  const { capRefusal } = await import("../src/main/sessionTools");
+  it("the start/send prompt shows what is approved ABOVE details, never only inside it", () => {
+    const pm = read("src/renderer/src/components/PermissionModal.tsx");
+    const body = pm.indexOf("{sessionAsk && (");
+    expect(body).toBeGreaterThan(0);
+    expect(body).toBeLessThan(pm.indexOf("<details"));
+    expect(pm).toMatch(/SESSION_WRITERS[^)]*\)\.includes\(info\.tool\)/);
+  });
+  it("a started session shows Started from even when it was never rebuilt from its file", () => {
+    const tr = read("src/renderer/src/components/Transcript.tsx");
+    expect(tr).toMatch(/startedFrom && \(/);
+    const app = read("src/renderer/src/App.tsx");
+    expect(app).toContain("startedFrom={");
+    expect(app).not.toMatch(/kind: "forkMarker", fromId: meta\.startedBy, started: true/); // one path, not two
+  });
+  it("the cap refusal counts in English", () => {
+    expect(capRefusal(1, 1)).toMatch(/^1 session you started is already running/);
+    expect(capRefusal(2, 2)).toMatch(/^2 sessions you started are already running/);
+  });
+});

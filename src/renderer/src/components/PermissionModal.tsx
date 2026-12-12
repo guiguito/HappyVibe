@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { SESSION_WRITERS } from "../../../../pi-runtime/extensions/hv-sessions";
 import * as Dialog from "@radix-ui/react-dialog";
 import { SCOPED_CONTENT, SCOPED_OVERLAY, VIEWPORT_CONTENT, VIEWPORT_OVERLAY } from "../paneDialog";
 import { commandGrantLine, EXPANDED_CHOICES, persistentChoices, SERVER_HINT_COPY, type PermissionChoice, type PermissionInfo, type UiRequest } from "../permission";
@@ -111,6 +112,10 @@ export function PermissionModal({
   // §33: a memory is approved as the FACT it is — scope, kind, name, summary and the body —
   // never as raw JSON. The user is agreeing to change what every future session is told.
   const fact = memoryFactFrom(info.tool, args);
+  // §17 round 30: starting or messaging a session is approved as the NEW SESSION'S TITLE AND WHOLE
+  // TASK (or the target and the whole message) — above details, the memory rule: a user does not
+  // open a disclosure before clicking Allow.
+  const sessionAsk = (SESSION_WRITERS as readonly string[]).includes(info.tool) ? info.summary : null;
   // …and when the name already exists, they see WHAT CHANGES rather than a wall of text that
   // differs somewhere. `previous` stays null until the lookup answers, so the prompt renders
   // immediately and gains the diff a moment later — a permission prompt must never wait on IO.
@@ -178,6 +183,11 @@ export function PermissionModal({
               {info.serverHint && <p className="text-xs text-ink-soft mt-0.5">{SERVER_HINT_COPY[info.serverHint]}</p>}
             </div>
           </div>
+          {sessionAsk && (
+            <pre className="mb-4 rounded-xl border-2 border-line bg-paper px-3 py-2 text-sm whitespace-pre-wrap break-words max-h-60 overflow-y-auto font-sans">
+              {sessionAsk}
+            </pre>
+          )}
           {/* §33: the memory itself. Above `details`, never inside it — a user does not open a
               disclosure before clicking Allow, and this IS the question being asked. */}
           {fact && (

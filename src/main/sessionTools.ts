@@ -177,7 +177,7 @@ export function access(op: "status" | "read" | "rename", caller: SessionMeta, ta
 
 export function capRefusal(runningStarted: number, max: number): string | null {
   return runningStarted >= max
-    ? `${runningStarted} sessions you started are already running (the limit is ${max}). Wait for one to finish, or tell the user they can raise the limit in Built-in tools.`
+    ? `${runningStarted} ${runningStarted === 1 ? "session you started is" : "sessions you started are"} already running (the limit is ${max}). Wait for one to finish, or tell the user they can raise the limit in Built-in tools.`
     : null;
 }
 

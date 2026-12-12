@@ -43,9 +43,8 @@ describe("the Started from marker", () => {
     expect(startedMarkerCopy(null)).toBe("Started from a deleted session");
     expect(forkMarkerCopy("x")).toBe("Forked from x"); // unchanged
   });
-  it("is inserted at the top of a started session on reopen", () => {
-    const app = read("src/renderer/src/App.tsx");
-    expect(app).toMatch(/meta\.startedBy[\s\S]{0,200}kind: "forkMarker"[\s\S]{0,80}started: true/);
+  it("is rendered at the top of a started session, live or reopened (a Transcript prop)", () => {
+    expect(read("src/renderer/src/App.tsx")).toContain("startedFrom={");
   });
 });
 

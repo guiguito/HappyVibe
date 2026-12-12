@@ -666,6 +666,7 @@ export function Transcript({
   onLoadEarlier,
   forkOrigin,
   sessionLink,
+  startedFrom,
   scrollNonce,
   collapseNonce,
   thinking,
@@ -706,6 +707,9 @@ export function Transcript({
   forkOrigin?: ForkOrigin;
   /** §17 round 30: resolves a session-tool card's target for its Open button. */
   sessionLink?: SessionLink;
+  /** §17 round 30: the session that started this one — the "Started from" marker at the very top.
+   *  A prop, not an item: a session the app followed live was never rebuilt from its file. */
+  startedFrom?: ForkOrigin;
   /**
    * Round 15: bumped by the composer on send. A send is the user SAYING they
    * are at the end, so it scrolls unconditionally — unlike the stream, which
@@ -899,6 +903,9 @@ export function Transcript({
             >
               Show earlier messages ({hiddenCount})
             </button>
+          )}
+          {startedFrom && (hiddenCount === 0) && (
+            <MessageItem it={{ kind: "forkMarker", fromId: "", started: true, id: -1 }} forkOrigin={startedFrom} />
           )}
           {/* §9 round 9: the loaded pre-compaction region sits at the very top and
               is labelled once, here, rather than per item. */}

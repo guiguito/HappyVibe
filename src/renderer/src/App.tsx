@@ -2914,9 +2914,6 @@ export default function App(): React.JSX.Element {
             if (x.kind === "tool") items[k] = { ...x, card: { ...x.card, preFork: true } };
           }
           items.splice(at, 0, { kind: "forkMarker", fromId: meta.forkedFrom.sessionId, id: idCounter.current++ });
-        } else if (meta.startedBy) {
-          // §17 round 30: a session a session tool started says so at its top, and opens its starter.
-          items.splice(0, 0, { kind: "forkMarker", fromId: meta.startedBy, started: true, id: idCounter.current++ });
         }
         // §14 round 6: the skills chip's "used" marks came only from live hv.skill
         // notifies, so a REOPENED session reported "0 used" while its own restored
@@ -4391,6 +4388,8 @@ export default function App(): React.JSX.Element {
                 onLoadEarlier={() => void loadEarlier(sid)}
                 forkOrigin={forkOriginOf(sid)}
                 sessionLink={sessionLink}
+                // §17 round 30: rendered by the Transcript, so a session followed live gets it too.
+                startedFrom={sessions.find((x) => x.id === sid)?.startedBy && !sessions.find((x) => x.id === sid)?.forkedFrom ? forkOriginOf(sid) : undefined}
                 activePlan={activePlan[sid] ?? null}
               />
             </div>
