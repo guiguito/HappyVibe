@@ -12,7 +12,7 @@ export const KIT_FAMILIES: readonly KitFamily[] = ["plan", "askUser", "terminal"
  * A row keeps the rest of its copy after `what`.
  */
 /** `short` is the kit tile's one-liner (§22, 2026-10-10); Built-in tools keeps the full `what`. */
-export const FAMILY_COPY: Record<KitFamily, { label: string; what: string; short: string }> & Record<"intent" | "mcp" | "core", { label: string; what: string }> = {
+export const FAMILY_COPY: Record<KitFamily, { label: string; what: string; short: string }> & Record<"intent" | "mcp" | "core" | "sessions", { label: string; what: string }> = {
   plan: { label: "Plan mode", what: "Lets the agent draft and track a step-by-step plan before acting.", short: "Plans the steps before it acts." },
   askUser: { label: "Ask user", what: "Lets the agent pause mid-turn to ask you a clarifying question.", short: "Asks you when something is unclear." },
   terminal: { label: "Agent terminal — 3 tools", what: "Lets the agent run long-running commands in terminals you can watch, type into and stop.", short: "Runs long commands you can watch." },
@@ -25,6 +25,8 @@ export const FAMILY_COPY: Record<KitFamily, { label: string; what: string; short
   subagents: { label: "Sub-agents — 4 tools", what: "Lets the agent delegate work to the agents on the Agents page.", short: "Hands work to specialist agents." },
   workflows: { label: "Workflows — 1 tool", what: "Lets the agent run a scripted workflow of several sub-agents.", short: "Runs scripted teams of sub-agents." },
   skills: { label: "Skills", what: "Lets the agent load the skills you turned on.", short: "Loads expert know-how when it's needed." },
+  // §17 round 30: a Built-in tools row but NOT a kit tile — the kit is 12 tiles, 4 rows of 3.
+  sessions: { label: "Sessions — 8 tools", what: "Lets the agent find, open, start and message the other sessions of this project, and follow the ones it started." },
   intent: { label: "Tool intent", what: "The one-line “why” the model writes for each tool card." },
   mcp: { label: "MCP", what: "Lets the agent use the tools of your MCP servers." },
   core: { label: "Core tools", what: "Pi's own tools for reading, searching and changing files and running commands." },
@@ -81,6 +83,8 @@ export interface ToolSwitchState {
   document: boolean;
   memory: boolean;
   schedules: boolean;
+  /** §17 round 30: the eight session tools (absent from the kit's switches, which never show it). */
+  sessions?: boolean;
   mcp: boolean;
   subagents: boolean;
   skills: boolean;
@@ -99,6 +103,6 @@ export function toggleCore(off: string[], name: string): string[] {
 
 /** True when the session would start with no tool at all — every family off, every core tool off. */
 export function allToolsOff(b: ToolSwitchState, shell: "bash" | "powershell"): boolean {
-  const families = [b.plan, b.askUser, b.terminal, b.browser, b.web, b.document, b.memory, b.schedules, b.mcp, b.subagents, b.skills, !!(b.images && b.imagesAvailable)];
+  const families = [b.plan, b.askUser, b.terminal, b.browser, b.web, b.document, b.memory, b.schedules, !!b.sessions, b.mcp, b.subagents, b.skills, !!(b.images && b.imagesAvailable)];
   return families.every((on) => !on) && coreToolNames(shell).every((t) => b.coreOff.includes(t));
 }

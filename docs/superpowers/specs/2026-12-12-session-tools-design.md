@@ -170,7 +170,7 @@ Costs need nothing new: a started session's spend is its own session's, in its c
 
 ## 6. Settings
 
-- **Built-in tools → Sessions — 8 tools**: one switch for the whole family, **on** by default, its weight shown from the generated tool-weights file, like every other family. Like the other switches it is resolved at spawn, so a change respawns live sessions when idle. It also appears in the first-run kit.
+- **Built-in tools → Sessions — 8 tools**: one switch for the whole family, **on** by default, its weight shown from the generated tool-weights file, like every other family. Like the other switches it is resolved at spawn, so a change respawns live sessions when idle. It is not a first-run kit tile (the kit is twelve tiles, four rows of three).
 - Under it, **Started sessions running at once**: a number from 1 to 8, default **3**. Main reads it on each `start_session` call, so a change needs no respawn.
 - **AI chat titles** (§19) is unchanged.
 

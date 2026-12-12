@@ -48,3 +48,24 @@ describe("the Started from marker", () => {
     expect(app).toMatch(/meta\.startedBy[\s\S]{0,200}kind: "forkMarker"[\s\S]{0,80}started: true/);
   });
 });
+
+describe("Built-in tools — the Sessions row", async () => {
+  const { KIT_FAMILIES, FAMILY_COPY, allToolsOff } = await import("../src/renderer/src/toolSwitches");
+  const { clampSessionsMax } = await import("../src/main/sessionTools");
+  it("has its copy, and is a Built-in tools row but not a kit tile (the kit is 12 tiles)", () => {
+    expect(KIT_FAMILIES).not.toContain("sessions");
+    expect(FAMILY_COPY.sessions.label).toBe("Sessions — 8 tools");
+  });
+  it("counts in 'every tool is off'", () => {
+    const allOff = { plan: false, askUser: false, terminal: false, browser: false, web: false, document: false, memory: false, schedules: false, mcp: false, subagents: false, skills: false, coreOff: ["read", "bash", "edit", "write", "grep", "find", "ls"] };
+    expect(allToolsOff({ ...allOff, sessions: true }, "bash")).toBe(false);
+    expect(allToolsOff({ ...allOff, sessions: false }, "bash")).toBe(true);
+  });
+  it("shows its weight and the running-at-once number", () => {
+    const blk = read("src/renderer/src/components/BuiltinToolsBlock.tsx");
+    expect(blk).toContain("TOOL_WEIGHTS.families.sessions");
+    expect(blk).toContain("Started sessions running at once");
+    expect(blk).toMatch(/min=\{1\}[\s\S]{0,40}max=\{8\}/);
+    expect(clampSessionsMax(4.4)).toBe(4);
+  });
+});
