@@ -84,10 +84,60 @@ export function parseSessionEnvelope(r: { method?: string; title?: string }): Se
   }
 }
 
-/** Same project: the project itself or one of its worktrees, exactly as the sidebar groups them. */
-export function inProject(projectOf: (p: string) => string, caller: SessionMeta, s: SessionMeta): boolean {
-  const norm = (p: string): string => projectOf(p).replace(/[\\/]+$/, "");
-  return norm(s.workspaceId) === norm(caller.workspaceId);
+/**
+ * Same project: the project itself or one of its worktrees, exactly as the sidebar groups them.
+ * `projectKey` must normalise (main passes `normPath(worktrees.projectOf(p))`) — never a raw compare.
+ */
+export function inProject(projectKey: (p: string) => string, caller: SessionMeta, s: SessionMeta): boolean {
+  return projectKey(s.workspaceId) === projectKey(caller.workspaceId);
+}
+
+/** An archived session is the user's hidden one: only the session that started it may message or pin it. */
+export function archivedRefusal(caller: SessionMeta, target: SessionMeta): string | null {
+  return target.archived && target.startedBy !== caller.id
+    ? `“${target.title}” is archived. Tell the user they can unarchive it under Show archived first.`
+    : null;
+}
+
+/** The provenance line `provenance()` writes, removed — what an automatic name is built from. */
+export function stripProvenance(text: string): string {
+  return text.replace(/^(Started|Sent) by your session “[^”]*”:\n\n/, "");
+}
+
+/**
+ * Create a session for `caller`, start it and send it the prompt. A failure after the create is
+ * DISCARDED the way a delete removes a session (record, file, children, grants), so no ghost row
+ * and no orphan file. Dependencies injected so the failure path is testable without electron.
+ */
+export async function startSessionWith(
+  deps: {
+    create: (workspaceId: string) => SessionMeta;
+    update: (id: string, patch: Partial<SessionMeta>) => void;
+    start: (meta: SessionMeta) => Promise<void>;
+    prompt: (id: string, text: string) => Promise<void>;
+    discard: (id: string) => Promise<void>;
+    get: (id: string) => SessionMeta | undefined;
+  },
+  caller: SessionMeta,
+  e: { title: string; prompt: string; pin: boolean },
+): Promise<SessionMeta> {
+  const meta = deps.create(caller.workspaceId);
+  deps.update(meta.id, {
+    title: e.title,
+    titleSource: "user",
+    startedBy: caller.id,
+    ...(caller.model ? { model: caller.model } : {}),
+    ...(caller.thinking ? { thinking: caller.thinking } : {}),
+    ...(e.pin ? { pinnedAt: new Date().toISOString() } : {}),
+  });
+  try {
+    await deps.start(deps.get(meta.id) ?? meta);
+    await deps.prompt(meta.id, provenance("started", caller.title, e.prompt));
+  } catch (err) {
+    await deps.discard(meta.id).catch(() => {});
+    throw err;
+  }
+  return deps.get(meta.id) ?? meta;
 }
 
 /**

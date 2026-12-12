@@ -378,7 +378,7 @@ export function TabStrip({
                 {isChat && sid && (
                   <WandButton
                     suggest={() => window.hv.suggestSessionName(sid)}
-                    onFill={(name) => setEditing({ tab: id, draft: name })}
+                    onFill={(name) => setEditing((cur) => (cur?.tab === id ? { tab: id, draft: name } : cur))}
                     inputRef={renameRef}
                   />
                 )}

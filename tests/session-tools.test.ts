@@ -151,9 +151,5 @@ describe("ipc wiring — source scan", () => {
     expect(ipc).toContain('source: "session"');
     expect(ipc).toContain("sessionPermissionSummary(");
   });
-  it("a start that fails after creating removes the session (Review Focus 3)", () => {
-    const at = ipc.indexOf("const startSession = ");
-    expect(at).toBeGreaterThan(0);
-    expect(ipc.slice(at, at + 3000)).toMatch(/catch[\s\S]*index\.remove\(/);
-  });
+  // Review Focus 3 (no ghost row) is now exercised for real: session-tools-fixes.test.ts startSessionWith.
 });

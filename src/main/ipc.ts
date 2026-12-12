@@ -109,7 +109,7 @@ import { readChildTrace } from "./subagentThinking";
 import { EventLog } from "./log";
 import { aggregate, type AnalyticsFilter } from "./analytics";
 import { buildTitlePrompt, generateTitle, suggestTitle } from "./titles";
-import { searchSessions, access, builtinsForSession, capRefusal, cleanTitle, contentMatches, inProject, parseSessionEnvelope, provenance, renderFind, renderStatus, renderTranscriptPage, resolveRef, sentAnswer, sessionPermissionSummary, sessionState, startedAnswer, type SessionEnvelope, type SessionState } from "./sessionTools";
+import { archivedRefusal, startSessionWith, stripProvenance, searchSessions, access, builtinsForSession, capRefusal, cleanTitle, contentMatches, inProject, parseSessionEnvelope, provenance, renderFind, renderStatus, renderTranscriptPage, resolveRef, sentAnswer, sessionPermissionSummary, sessionState, startedAnswer, type SessionEnvelope, type SessionState } from "./sessionTools";
 import { promptCommand, type PromptBehavior, type PromptImage } from "./pi/commands";
 import { clearedTexts, promptOutcome, type PromptDisposition } from "./pi/promptOutcome";
 import { describePromptRefusal } from "./providerError";
@@ -3432,7 +3432,8 @@ export function registerIpc(
   // V2.C2: permanent delete — confirm happens renderer-side. Stop first if
   // live (same stats/session.end capture as close), drop the index entry,
   // delete the Pi session file (sessionDir-confined; missing file fine).
-  ipcMain.handle("hv:delete-session", async (_e, sessionId: string, terminals_?: "stop" | "keep") => {
+  /** Everything a session leaves behind, removed — the trash's Delete and a failed start_session (§17 round 30). */
+  const discardSession = async (sessionId: string, terminals_?: "stop" | "keep"): Promise<void> => {
     sessionGrants.forget(sessionId);
     const meta = index.get(sessionId);
     if (!meta) return;
@@ -3450,7 +3451,9 @@ export function registerIpc(
     void log.append({ type: "session.delete", sessionId, workspaceId: meta.workspaceId });
     forgetSessionFeatures(sessionId);
     sessionsChanged();
-  });
+  };
+
+  ipcMain.handle("hv:delete-session", (_e, sessionId: string, terminals_?: "stop" | "keep") => discardSession(sessionId, terminals_));
 
   ipcMain.handle("hv:rename-session", (_e, sessionId: string, title: string) => {
     const t = cleanTitle(typeof title === "string" ? title : "");
@@ -3462,7 +3465,9 @@ export function registerIpc(
     // the title call lands again (when AI chat titles is on), never a made-up placeholder.
     const meta = index.get(sessionId);
     if (!meta) return;
-    const first = firstUserText(readSessionFile(sessionDir(), meta.piSessionFile));
+    // A started session's first message carries the provenance line; the name is the task after it.
+    const raw = firstUserText(readSessionFile(sessionDir(), meta.piSessionFile));
+    const first = raw ? stripProvenance(raw) : null;
     index.update(sessionId, { title: first ? truncateTitle(first) : "New session", titleSource: "fallback" });
     sessionsChanged();
     if (first) {
@@ -4013,7 +4018,7 @@ export function registerIpc(
 
   /** The caller's project, minus the caller — the only sessions any tool can see. */
   const sessionPool = (caller: SessionMeta): SessionMeta[] =>
-    index.list().filter((s) => s.id !== caller.id && inProject((p) => worktrees.projectOf(p), caller, s));
+    index.list().filter((s) => s.id !== caller.id && inProject((p) => normPath(worktrees.projectOf(p)), caller, s));
 
   const stateOf = (id: string): SessionState =>
     sessionState({ busy: activity.isBusy(id), pending: pendingUi.counts(UTILITY)[id] ?? 0, alive: !!manager.get(id) });
@@ -4025,26 +4030,23 @@ export function registerIpc(
    */
   const startSession = async (caller: SessionMeta, e: { title: string; prompt: string; pin: boolean }): Promise<SessionMeta> => {
     await ensureDefaultModel();
-    const meta = index.create(caller.workspaceId);
-    index.update(meta.id, {
-      title: e.title,
-      titleSource: "user",
-      startedBy: caller.id,
-      ...(caller.model ? { model: caller.model } : {}),
-      ...(caller.thinking ? { thinking: caller.thinking } : {}),
-      ...(e.pin ? { pinnedAt: new Date().toISOString() } : {}),
-    });
-    try {
-      await startClient(index.get(meta.id)!, false);
-      sessionsChanged();
-      await promptSession(meta.id, provenance("started", caller.title, e.prompt), undefined, undefined, undefined, undefined, undefined, { source: "session" });
-    } catch (err) {
-      if (manager.get(meta.id)) await endSession(meta.id).catch(() => {});
-      index.remove(meta.id);
-      sessionsChanged();
-      throw err;
-    }
-    return index.get(meta.id)!;
+    return startSessionWith(
+      {
+        create: (ws) => index.create(ws),
+        update: (id, patch) => void index.update(id, patch),
+        start: async (meta) => {
+          await startClient(meta, false);
+          sessionsChanged();
+        },
+        prompt: async (id, text) => {
+          await promptSession(id, text, undefined, undefined, undefined, undefined, undefined, { source: "session" });
+        },
+        discard: (id) => discardSession(id, "stop"),
+        get: (id) => index.get(id),
+      },
+      caller,
+      e,
+    );
   };
 
   /** Starts each caller has in flight — booting, not yet busy — counted against the running cap. */
@@ -4101,6 +4103,8 @@ export function registerIpc(
       case "hv.session-pin": {
         const t = target(env.ref);
         if (typeof t === "string") return `ERROR: ${t}`;
+        const archived = archivedRefusal(caller, t);
+        if (archived) return `ERROR: ${archived}`;
         index.update(t.id, { pinnedAt: env.pinned ? (t.pinnedAt ?? new Date().toISOString()) : undefined });
         sessionsChanged();
         return env.pinned ? `Pinned “${t.title}” to the top of the project.` : `Unpinned “${t.title}”.`;
@@ -4125,6 +4129,8 @@ export function registerIpc(
       case "hv.session-send": {
         const t = target(env.ref);
         if (typeof t === "string") return `ERROR: ${t}`;
+        const archived = archivedRefusal(caller, t);
+        if (archived) return `ERROR: ${archived}`;
         await promptSession(t.id, provenance("sent", caller.title, env.message), "followUp", undefined, undefined, undefined, undefined, { source: "session" });
         // Re-read: a parallel send from the same caller may have written it since `caller` was read.
         const sentTo = index.get(caller.id)?.sentTo ?? [];
