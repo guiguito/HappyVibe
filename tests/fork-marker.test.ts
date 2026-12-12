@@ -13,7 +13,7 @@ test("marker copy names the original, or says it's gone", () => {
   expect(forkMarkerCopy(null)).toBe("Forked from a deleted session");
   // The clickable-title variant shares the prefix instead of re-typing it.
   const tr = fs.readFileSync("src/renderer/src/components/Transcript.tsx", "utf8");
-  expect(tr).toContain("{FORK_MARKER_PREFIX}");
+  expect(tr).toContain(": FORK_MARKER_PREFIX}"); // §17 round 30: the started variant shares the marker
   expect(tr).not.toMatch(/>\s*Forked from/);
 });
 
