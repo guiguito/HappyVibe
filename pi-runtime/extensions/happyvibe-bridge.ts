@@ -2489,9 +2489,10 @@ export default function (pi: ExtensionAPI) {
       const raw = await ctx.ui.input(JSON.stringify(payload), "");
       return typeof raw === "string" && raw ? raw : "ERROR: HappyVibe did not answer.";
     };
+    // A refused call names no session: its card must not offer to open the ref main refused.
     const reply = (text: string, sessionId?: string) => ({
       content: [{ type: "text" as const, text }],
-      details: sessionId ? { sessionId } : {},
+      details: sessionId && !text.startsWith("ERROR:") ? { sessionId } : {},
     });
     const Ref = Type.String({ description: SP.ref });
 

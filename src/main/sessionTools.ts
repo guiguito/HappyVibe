@@ -214,3 +214,24 @@ export function sessionPermissionSummary(p: Record<string, unknown>, titleOf: (r
 export function builtinsForSession<B extends { sessions: boolean }>(b: B, meta: SessionMeta | undefined): B {
   return meta?.startedBy ? { ...b, sessions: false } : b;
 }
+
+/**
+ * `find_sessions`' content search, off the hot path: a raw-text prefilter refuses a file before
+ * it is parsed (a session file can be megabytes), reads are async so the main thread yields
+ * between files, and it stops as soon as `limit` sessions matched.
+ */
+export async function searchSessions(
+  candidates: SessionMeta[],
+  query: string,
+  limit: number,
+  io: { readRaw: (s: SessionMeta) => Promise<string | null>; textOf: (raw: string) => string },
+): Promise<SessionMeta[]> {
+  const hits: SessionMeta[] = [];
+  for (const s of candidates) {
+    if (hits.length >= limit) break;
+    const raw = await io.readRaw(s);
+    if (!raw || !contentMatches(raw, query)) continue;
+    if (contentMatches(io.textOf(raw), query)) hits.push(s);
+  }
+  return hits;
+}

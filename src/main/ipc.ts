@@ -109,7 +109,7 @@ import { readChildTrace } from "./subagentThinking";
 import { EventLog } from "./log";
 import { aggregate, type AnalyticsFilter } from "./analytics";
 import { buildTitlePrompt, generateTitle, suggestTitle } from "./titles";
-import { access, builtinsForSession, capRefusal, cleanTitle, contentMatches, inProject, parseSessionEnvelope, provenance, renderFind, renderStatus, renderTranscriptPage, resolveRef, sentAnswer, sessionPermissionSummary, sessionState, startedAnswer, type SessionEnvelope, type SessionState } from "./sessionTools";
+import { searchSessions, access, builtinsForSession, capRefusal, cleanTitle, contentMatches, inProject, parseSessionEnvelope, provenance, renderFind, renderStatus, renderTranscriptPage, resolveRef, sentAnswer, sessionPermissionSummary, sessionState, startedAnswer, type SessionEnvelope, type SessionState } from "./sessionTools";
 import { promptCommand, type PromptBehavior, type PromptImage } from "./pi/commands";
 import { clearedTexts, promptOutcome, type PromptDisposition } from "./pi/promptOutcome";
 import { describePromptRefusal } from "./providerError";
@@ -4047,6 +4047,9 @@ export function registerIpc(
     return index.get(meta.id)!;
   };
 
+  /** Starts each caller has in flight — booting, not yet busy — counted against the running cap. */
+  const startsInFlight = new Map<string, number>();
+
   /** One session-tool envelope → the string the model reads. Errors start `ERROR:` and say what to do. */
   const answerSessionTool = async (callerId: string, env: SessionEnvelope): Promise<string> => {
     const caller = index.get(callerId);
@@ -4068,11 +4071,19 @@ export function registerIpc(
         const live = pool.filter((s) => !s.archived);
         const q = env.query;
         const byTitle = q ? live.filter((s) => contentMatches(s.title, q) || s.title.toLowerCase().includes(q.toLowerCase())) : live;
-        const rest = q
-          ? live.filter((s) => !byTitle.includes(s) && contentMatches(entriesText(readSessionFile(sessionDir(), s.piSessionFile)), q))
-          : [];
         const order = (a: SessionMeta, b: SessionMeta): number => (b.lastUsedAt ?? b.updatedAt).localeCompare(a.lastUsedAt ?? a.updatedAt);
-        const hits = [...byTitle.sort(order), ...rest.sort(order)].slice(0, env.limit);
+        byTitle.sort(order);
+        // Content search only for what the titles left room for — prefiltered, async, stopping early.
+        const rest = q && byTitle.length < env.limit
+          ? await searchSessions(live.filter((s) => !byTitle.includes(s)).sort(order), q, env.limit - byTitle.length, {
+              readRaw: async (s) => {
+                const f = sessionFilePath(sessionDir(), s.piSessionFile);
+                return f ? fs.promises.readFile(f, "utf8").catch(() => null) : null;
+              },
+              textOf: entriesText,
+            })
+          : [];
+        const hits = [...byTitle, ...rest].slice(0, env.limit);
         return renderFind(hits.map((s) => ({
           meta: s,
           state: stateOf(s.id),
@@ -4095,17 +4106,28 @@ export function registerIpc(
         return env.pinned ? `Pinned “${t.title}” to the top of the project.` : `Unpinned “${t.title}”.`;
       }
       case "hv.session-start": {
+        // Pi runs tool calls in parallel: a start still booting is not busy yet, so starts in
+        // flight count too — reserved BEFORE the first await, released in finally.
         const running = index.list().filter((s) => s.startedBy === caller.id && activity.isBusy(s.id)).length;
-        const refusal = capRefusal(running, getSessionsMaxRunning());
+        const inFlight = startsInFlight.get(caller.id) ?? 0;
+        const refusal = capRefusal(running + inFlight, getSessionsMaxRunning());
         if (refusal) return `ERROR: ${refusal}`;
-        const made = await startSession(caller, env);
-        return startedAnswer(made.title, made.id);
+        startsInFlight.set(caller.id, inFlight + 1);
+        try {
+          const made = await startSession(caller, env);
+          return startedAnswer(made.title, made.id);
+        } finally {
+          const left = (startsInFlight.get(caller.id) ?? 1) - 1;
+          if (left > 0) startsInFlight.set(caller.id, left);
+          else startsInFlight.delete(caller.id);
+        }
       }
       case "hv.session-send": {
         const t = target(env.ref);
         if (typeof t === "string") return `ERROR: ${t}`;
         await promptSession(t.id, provenance("sent", caller.title, env.message), "followUp", undefined, undefined, undefined, undefined, { source: "session" });
-        const sentTo = caller.sentTo ?? [];
+        // Re-read: a parallel send from the same caller may have written it since `caller` was read.
+        const sentTo = index.get(caller.id)?.sentTo ?? [];
         if (!sentTo.includes(t.id)) index.update(caller.id, { sentTo: [...sentTo, t.id] });
         return sentAnswer(t.title);
       }

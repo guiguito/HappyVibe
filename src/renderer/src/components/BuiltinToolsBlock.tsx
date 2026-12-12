@@ -664,9 +664,17 @@ function SchedulesRow({
  */
 function SessionsRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }): React.JSX.Element {
   const [max, setMax] = useState<number | null>(null);
+  // A local draft, saved on blur or Enter: saving each keystroke turned an emptied box into 1.
+  const [draft, setDraft] = useState("");
   useEffect(() => {
-    void window.hv.sessionsMaxGet().then(setMax, () => setMax(3));
+    void window.hv.sessionsMaxGet().then((n) => { setMax(n); setDraft(String(n)); }, () => { setMax(3); setDraft("3"); });
   }, []);
+  const commit = (): void => {
+    if (draft.trim() === "") return setDraft(String(max ?? 3));
+    const n = Number(draft);
+    if (!Number.isFinite(n)) return setDraft(String(max ?? 3));
+    void window.hv.sessionsMaxSet(n).then((v) => { setMax(v); setDraft(String(v)); });
+  };
   return (
     <div className="border-b border-line last:border-b-0 px-4 py-3 flex items-center gap-3">
       <div className="flex-1 min-w-0">
@@ -684,11 +692,11 @@ function SessionsRow({ on, onChange }: { on: boolean; onChange: (on: boolean) =>
             min={1}
             max={8}
             disabled={!on || max === null}
-            value={max ?? 3}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              if (!Number.isFinite(n)) return;
-              void window.hv.sessionsMaxSet(n).then(setMax);
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
             }}
             className="w-14 rounded border border-line bg-card px-1.5 py-0.5 tabular-nums focus:outline-none focus:border-tangerine disabled:cursor-not-allowed"
           />
