@@ -209,6 +209,6 @@ permission UX and context-window visibility as the differentiators.
 ## Rules index (`.claude/rules/`)
 `pi-runtime` (Pi/RPC facts, one-shots, system prompt) · `subagents` (tintinweb, child policy,
 workflows) · `permissions-plan` (rules, plan mode, audit) · `mcp` · `plugins` · `skills-prompts` ·
-`memory` · `schedules` · `terminals` · `browser` · `renderer-layers` (overlays, z-index, menus) ·
+`memory` · `schedules` · `session-tools` (find/start/send sessions, pins, naming) · `terminals` · `browser` · `renderer-layers` (overlays, z-index, menus) ·
 `transcript-cards` · `tabs-layout` · `guidance` · `git-worktrees` · `crash-feedback` · `release`
 (signing, updater) · `voice-documents` · `providers` · `typescript` · `windows` · `linux` · `docs` (user guide)

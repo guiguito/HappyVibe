@@ -72,6 +72,12 @@ Click its name to read the memory policy the agent follows, and add your own lin
 
 "Lets the agent list this workspace's schedules and propose new ones. Creating, changing and deleting always open the drawer or a permission prompt for you first — the agent never writes a schedule on its own. Turning this off takes the four tools away from the agent; your schedules keep running."
 
+### Sessions — 8 tools
+
+"Lets the agent find, open, start and message the other sessions of this project, and follow the ones it started. Only within this project. Starting and messaging ask you first; a session it started gets none of these tools."
+
+Under it, **Started sessions running at once** sets how many of the sessions one session started may be working at the same time, from 1 to 8. It starts at 3, and a change applies at once. It's greyed out while the row is off. [Workspaces and sessions](/docs/workspaces-and-sessions/#let-a-session-start-others) shows what you can ask.
+
 ### Documents — 1 tool
 
 Lets the agent read Word, PowerPoint, Excel, PDF, OpenDocument, RTF and EPUB files as Markdown. They're converted on this computer: "nothing is sent anywhere." This row also turns on **Attach document** in the message box. Scanned PDF pages can't be read, and the agent is told which ones they are.

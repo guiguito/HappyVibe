@@ -26,7 +26,7 @@ From top to bottom: a row of buttons, **Schedules**, then your workspaces, each 
 
 ### Schedules
 
-The **Schedules** row takes you to [Schedules](/docs/schedules/), the one thing in HappyVibe that runs on its own, across workspaces. Once a schedule is switched on, the row says how things stand, like "2 active · next 9:00". When a run was missed, it says so instead ("1 missed · decide") and waits for you to choose.
+The **Schedules** row takes you to [Schedules](/docs/schedules/), where you set up work that runs on its own, across workspaces. Once a schedule is switched on, the row says how things stand, like "2 active · next 9:00". When a run was missed, it says so instead ("1 missed · decide") and waits for you to choose.
 
 ### workspaces
 
@@ -61,7 +61,7 @@ Click a worktree's name to put it on screen. It has no gear of its own: a worktr
 
 Each row shows the session's title, and hovering shows the full title if it's cut short. The row you're in is highlighted in honey. A session open in another tab has a thin outline.
 
-At rest, the right-hand end shows how long ago you last used it: "now", "5m", "3h", "2d", "4mo". A session whose agent is running shows no age. Hover over the row and the age turns into a bin icon, "Archive or delete this session".
+At rest, the right-hand end shows how long ago you last used it: "now", "5m", "3h", "2d", "4mo". A session whose agent is running shows no age, and a pinned one shows 📌 instead. Hover over the row and two icons appear: a pin, "Pin to top" (or "Unpin"), and a bin, "Archive or delete this session".
 
 The marks at the start of the row tell you what the session is up to. Hover over any of them to read its word:
 
@@ -75,6 +75,7 @@ The marks at the start of the row tell you what the session is up to. Hover over
 | ☾ | "Sleeping — opens right where you left off" | The app put this session to sleep to make room for others. Click it and it picks up exactly where it was. |
 | 🧭 | "Plan mode — read-only" | The session is in [plan mode](/docs/built-in-tools/#start-plan-mode): the agent can look around, but can't change anything. |
 | 🕰 | "Started by a schedule" | A [schedule](/docs/schedules/) opened this session, not you. |
+| ↳ | "Started by" and the session's name | Another of your sessions started this one ([Let a session start others](#let-a-session-start-others)). |
 | A number in a honey badge | "1 permission prompt waiting" | The agent is waiting for your answer in an approval dialog. The number counts how many. |
 
 These marks are about the session. The cards inside it have dots of their own ([Your first session](/docs/first-session/#watch-it-work)).
@@ -108,13 +109,26 @@ To open a session you already have, click its row. It opens in a tab, or comes t
 
 The list narrows to matching titles as you type, and folded workspaces open up so nothing hides. When nothing matches, a workspace says "No matching sessions." Clicking a result keeps your filter in place. Press **Esc** to clear it and close the box.
 
+## Pin a session
+
+Pinned sessions stay at the top of their workspace, the most recently pinned first, above the ones that are running.
+
+1. Hover over the session's row.
+2. Click the pin, "Pin to top".
+
+Or right-click the session's tab and choose **Pin to top**. Click the pin again, or choose **Unpin**, to put it back in line. Folding a workspace still shows its pinned sessions. Archiving a session unpins it.
+
 ## Rename a session
 
 A new session gets its name on its own, and you can change it any time.
 
-1. Double-click the session's title.
+1. Double-click the session's title, or its tab.
 2. Type the new name.
 3. Press **Enter** to save, or **Esc** to keep the old one. Clicking away saves too.
+
+Not sure what to call it? Click the wand beside the field, "Suggest a name". It reads the whole session and fills in a few words about what it's about now. Nothing is saved until you press **Enter** or click away. Press **Esc** to keep the old name. The wand uses the same model as the automatic titles, and works even when **Session title** is switched off on [AI autofill](/docs/ai-autofill/).
+
+Clear the name and press **Enter** to get the automatic one back.
 
 ## Duplicate a session
 
@@ -126,6 +140,18 @@ Want a second copy of a session to take in another direction? Duplicate it.
 A new session opens in a new tab with the whole conversation, titled with "(copy)" after the original's name. It ends with a "Forked from" line naming the original, and any run cards above it read "From the original session". The original isn't touched.
 
 **Duplicate** is greyed out while the agent is working: "Wait for the turn to finish". Both copies work in the same project folder, so they edit the same files. The copy's cost pill counts only what it spends after you duplicate. To branch from an earlier message instead, see [Fork from a message](/docs/session-view/#fork-from-a-message).
+
+## Let a session start others
+
+A session can look after your other sessions in the same workspace for you. Ask it in plain words: "find my session about the login page and open it", "start a new session to write the release notes", "send the dice audit session a note to check the tests too".
+
+- **Starting** a session creates a new one in the same folder, with the same model, and sends it the task. It runs on its own: no tab opens. It still asks before it does anything you haven't allowed, and its row shows the honey badge when it's waiting for you. It appears in the sidebar with ↳, and its first message starts "Started by your session". When the card in your chat is done, it has a button, **Open** and the new session's name, that takes you there. Inside the new session, a line reads "Started from" and your session's name. Click it to go back.
+- **Sending** a message to a session waits for its current turn to finish, then runs. The message starts "Sent by your session".
+- To see how a session it started is doing, ask: the agent checks when you ask, and nothing arrives on its own.
+
+Starting and sending ask for your approval first, with the whole task shown. Finding, opening, pinning, checking, reading and renaming don't. It can only read or rename a session it started, and only check on one it started or sent work to. A session can only reach the sessions of its own workspace and its worktrees. A session that was started this way can't start others. In plan mode, a session can't start or message others.
+
+By default a session can have three it started running at once. Change the number, or turn the whole thing off, on [Built-in tools](/docs/built-in-tools/#sessions--8-tools).
 
 ## Archive or delete a session
 
