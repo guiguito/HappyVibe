@@ -39,8 +39,8 @@ paths:
   pane is hidden (`dialogHost`, `paneDialog.ts`: null for `offsetParent === null` or a zero rect) —
   prompts never time out, so an invisible one waits forever. The pane wrapper needs `relative`.
 
-- Header menus (model chip, skills, agents, MCP) are z-30: the run rail under the top bar is `sticky z-20`
-  and comes later in the DOM, so a z-20 menu loses the tie (`tests/model-select-layer.test.ts`).
+- Header menus (model chip, skills, agents, MCP) are z-30: the run rail (the left column under the top
+  bar) is `sticky z-20` and comes later in the DOM, so a z-20 menu loses the tie (`tests/model-select-layer.test.ts`).
 
 ## Menus
 - A menu dismissed by `onBlur` loses its own clicks: pressing a `<button>` doesn't focus it, so the
@@ -48,6 +48,8 @@ paths:
   (`TabStrip.tsx` `NewTabButton`, `tests/tabstrip-menu.test.ts`). Other menus use a `fixed inset-0`
   click-catcher, which closes on click and is immune. A synthetic `.click()` never reproduces this —
   test with real CDP input.
+- The transcript's "Add to message" bubble is the same case: a selection is lost on click, so it acts
+  on `onMouseDown` + `preventDefault()`. It is a small `absolute z-20` box at the selection's last rect.
 
 ## Controls
 - Back controls: `BackButton` (icon-only chevron, label = tooltip + aria-label; BrowserTab's toolbar

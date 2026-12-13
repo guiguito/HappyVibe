@@ -3,7 +3,7 @@ import { SESSION_TOOLS } from "../../../../pi-runtime/extensions/hv-sessions";
 import { REVEAL_IN_FILE_MANAGER } from "../platformCopy";
 import { Unfold } from "./Unfold";
 import { MEMORY_TYPE_LABEL } from "../memoryFact";
-import { toolDiff, type DiffLine } from "../diffs";
+import { diffCounts, toolDiff, type DiffLine } from "../diffs";
 import { toolLabel, type IconKind } from "../toolLabel";
 import { asyncResultInfo, delegationLabel, inspectToResults, isSubagentTool, subagentUsageLine, type SubagentResult, type SubagentTrace } from "../agents";
 import { basename, resolveCardPath } from "../tabs";
@@ -439,6 +439,21 @@ export function previewLines(toolName: string, text: string, lines = 3): string[
     .split("\n")
     .filter((l) => l.trim().length > 0 && !l.startsWith("[UNTRUSTED") && !/^<\/?untrusted[\s>]/.test(l));
   return HEAD_PREVIEW_TOOLS.has(toolName) ? kept.slice(0, lines) : kept.slice(-lines);
+}
+
+/** The short fact a web result's first line carries (src/main/webTools.ts shapes),
+ * for the card header: "41,203 chars total, showing 0–16,000" for a fetch, "3 results"
+ * for a search, "120 pages" for a map, "5 pages · 12,345 chars" for a crawl. The raw line
+ * holds a URL or the query, far too long for a header. Null for other tools or any other shape. */
+export function webFactsLine(toolName: string, text: string): string | null {
+  const first = HEAD_PREVIEW_TOOLS.has(toolName) ? previewLines(toolName, text, 1)[0] : undefined;
+  if (!first) return null;
+  const m =
+    toolName === "web_fetch" ? first.match(/(\d[\d,]* chars total, showing [\d,]+–[\d,]+)\)\.$/)
+    : toolName === "web_search" ? first.match(/ — (no results|\d+ results?)\.$/)
+    : toolName === "web_map" ? first.match(/^Listed ([\d,]+ pages?) on /)
+    : first.match(/^Read ([\d,]+ pages?) from .*\(([\d,]+ chars of text)\)\.$/);
+  return m ? m.slice(1).join(" · ") : null;
 }
 
 /** W1.1: raw tool name + args + result — always behind the "details" toggle. */
@@ -907,10 +922,10 @@ export function ToolCard({
   // W1.1: headline = icon + human label; the technical block (raw name/args/
   // result) lives behind the collapsed "details" toggle. Diffs are NOT
   // technical — they ARE the human content for edit/write — so they render
-  // under the headline: edit open by default (the diff is the payload), write
-  // toggled by the headline (a full new file can be long).
+  // under the headline, folded until the headline is clicked; the header shows
+  // the `+N −M` receipt.
   const diff = card.toolName === "edit" || card.toolName === "write" ? toolDiff(card.toolName, card.args) : null;
-  const [openDiff, setOpenDiff] = useState(diff?.kind === "edit");
+  const [openDiff, setOpenDiff] = useState(false);
   const [details, setDetails] = useState(false);
   // After every hook, never before: hooks must run in the same order on every render
   // (react-hooks/rules-of-hooks). The two above are unused by a sub-agent card.
@@ -927,7 +942,12 @@ export function ToolCard({
   const factsLine =
     card.toolName === "document_read"
       ? ((card.result as { details?: { factsLine?: unknown } } | undefined)?.details?.factsLine as string | undefined)
-      : undefined;
+      : card.status === "error"
+        ? undefined
+        : (webFactsLine(card.toolName, resultText(card.result) ?? "") ?? undefined);
+  // A no-op edit (0 and 0) shows no receipt rather than "+0".
+  const counts = diffCounts(diff);
+  const receipt = counts && counts.added + counts.removed > 0 ? counts : null;
   return (
     <div
       // A1: the generic root serves `terminal_run` too, so it is the other
@@ -962,19 +982,20 @@ export function ToolCard({
           {brand ? <i className={`si ${brand} text-[15px] shrink-0 text-ink-soft`} aria-hidden /> : <ToolIcon kind={icon} />}
           <span className="font-bold text-sm line-clamp-2 break-words flex-1 min-w-0" title={label}>
             {label}
-            {diff?.kind === "write" && (
-              <span className="ml-2 font-sans text-[10px] font-bold uppercase tracking-wide text-leaf">
-                new file · {diff.lines.length} lines
-              </span>
-            )}
           </span>
+          {receipt && (
+            <span className="shrink-0 flex gap-1.5 font-mono text-[11px] font-bold">
+              <span className="text-leaf">+{receipt.added}</span>
+              {diff?.kind === "edit" && receipt.removed > 0 && <span className="text-berry">−{receipt.removed}</span>}
+            </span>
+          )}
         </button>
         {filePath && <PathActions raw={filePath} workspace={workspace} onOpenFile={onOpenFile} />}
         {/* §31: what the model actually got — family, size and the slice it was
             shown. Muted, beside the path, because it is a receipt rather than a
             headline. */}
         {factsLine && (
-          <span className="shrink-0 font-mono text-[11px] text-ink-soft" title={factsLine}>
+          <span className="shrink-0 max-w-[40%] truncate font-mono text-[11px] text-ink-soft" title={factsLine}>
             {factsLine}
           </span>
         )}
@@ -998,11 +1019,8 @@ export function ToolCard({
           only the container's row is animated; re-laying out hundreds of lines
           twice per toggle is the cost this must not introduce.
 
-          An edit card mounts with `openDiff` already true, and that does NOT
-          animate: a transition needs a previously-rendered value to change
-          from, so the row simply renders open. That is what keeps reopening a
-          session with many edit cards from animating all of them at once —
-          the same hazard A7's `live` flag answers one component over. */}
+          The card mounts folded, so reopening a session with many edit cards
+          animates none of them. */}
       {diff && (
         <Unfold open={openDiff}>
           <DiffView lines={diff.lines} />
@@ -1043,25 +1061,6 @@ export function ToolCard({
           image not shown (too large to restore)
         </div>
       )}
-      {/* Round 16: a command's output belongs on the card, not three clicks
-          away inside a JSON envelope. Three lines, the same tail the terminal
-          run rail shows on hover — ⋯ still has the whole thing. */}
-      {!details && OUTPUT_TOOLS.has(card.toolName) && card.status !== "error" && (() => {
-        const text = resultText(card.result);
-        const tail = text ? previewLines(card.toolName, text) : [];
-        return tail.length === 0 ? null : (
-          <button
-            type="button"
-            onClick={() => setDetails(true)}
-            title="Show the full output"
-            className="block w-full text-left border-t-2 border-line bg-paper-deep/60 px-3.5 py-2 font-mono text-[11px] leading-snug text-ink-soft hover:bg-paper-deep cursor-pointer"
-          >
-            {tail.map((l, i) => (
-              <span key={i} className="block truncate">{l}</span>
-            ))}
-          </button>
-        );
-      })()}
       {/* B1: the same unfold. The raw envelope can be very large, and paying to
           render it while collapsed is the cost this reveal must not introduce. */}
       <Unfold open={details}>

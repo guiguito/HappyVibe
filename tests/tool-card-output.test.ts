@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { OUTPUT_TOOLS, outputTail, previewLines, resultText } from "../src/renderer/src/components/ToolCard";
+import { OUTPUT_TOOLS, outputTail, previewLines, resultText, webFactsLine } from "../src/renderer/src/components/ToolCard";
 
 // Round 16 — a bash card rendered `JSON.stringify(result)`, so command output
 // reached the user as escaped \n inside an envelope. The RESTORE path already
@@ -130,5 +130,59 @@ describe("previewLines (§32)", () => {
     expect(previewLines("web_fetch", "")).toEqual([]);
     expect(previewLines("web_fetch", "[UNTRUSTED page content]\n")).toEqual([]);
     expect(previewLines("bash", "\n \n")).toEqual([]);
+  });
+});
+
+// Round 31: the face preview is gone; a web result's first line moves into the header.
+describe("webFactsLine (round 31)", () => {
+  // First lines as src/main/webTools.ts builds them.
+  test("a fetch: just the size, never the URL", () => {
+    const first = 'Read https://docs.foo.com/a/very/long/path?x=1 (title: "Guide", status 200, 41,203 chars total, showing 0–16,000).';
+    expect(webFactsLine("web_fetch", first + "\nCall web_fetch again with startIndex=16000 for more.")).toBe("41,203 chars total, showing 0–16,000");
+    expect(webFactsLine("web_fetch", `<untrusted source="web">\n${first}\nbody\n</untrusted>`)).toBe("41,203 chars total, showing 0–16,000");
+  });
+
+  test("search, map and crawl", () => {
+    expect(webFactsLine("web_search", 'Searched the web for "pi agent" — 3 results.\n\n1. A — https://a')).toBe("3 results");
+    expect(webFactsLine("web_search", 'Searched the web for "q" — 1 result.\n\n1. https://a')).toBe("1 result");
+    expect(webFactsLine("web_search", 'Searched the web for "q" — no results.')).toBe("no results");
+    expect(webFactsLine("web_map", "Listed 1,234 pages on docs.foo.com.\n\nhttps://a")).toBe("1,234 pages");
+    expect(webFactsLine("web_crawl", "Read 5 pages from docs.foo.com (12,345 chars of text).\n## A")).toBe("5 pages · 12,345 chars of text");
+  });
+
+  test("only web tools, and null when there is no short fact", () => {
+    expect(webFactsLine("bash", "41,203 chars total")).toBeNull();
+    expect(webFactsLine("web_search", "")).toBeNull();
+    expect(webFactsLine("web_fetch", "something unexpected")).toBeNull();
+  });
+});
+
+describe("the collapsed card face (round 31)", () => {
+  const src = readFileSync(path.join(process.cwd(), "src/renderer/src/components/ToolCard.tsx"), "utf8");
+
+  test("the diff starts closed and the old labels and preview are gone", () => {
+    expect(src).not.toContain('useState(diff?.kind === "edit")');
+    expect(src).not.toContain("new file · ");
+    expect(src).not.toContain("previewLines(card.toolName, text)");
+  });
+
+  test("the four things a decision put on the face stay", () => {
+    for (const s of ["cardImages", "MemoryCardBody", "errorSummary(card.result)", "sessionTargetOf(card)"]) {
+      expect(src, s).toContain(s);
+    }
+  });
+
+  test("the facts line never renders beside an error (the error row says it)", () => {
+    expect(src).toMatch(/card\.status === "error"\s*\? undefined\s*: \(webFactsLine/);
+  });
+
+  test("a no-op edit (0 and 0) draws no receipt", () => {
+    expect(src).toContain("counts.added + counts.removed > 0");
+  });
+
+  test("the receipt is token-coloured, with U+2212 for the minus", () => {
+    expect(src).toContain('<span className="text-leaf">+{receipt.added}</span>');
+    expect(src).toContain('<span className="text-berry">−{receipt.removed}</span>');
+    expect(src).toContain("−{receipt.removed}");
   });
 });

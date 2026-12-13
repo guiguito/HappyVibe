@@ -4,7 +4,7 @@
  * suite (which has no DOM) can pin the whole policy.
  *
  * Two run families arrive here: sub-agent delegations and agent terminals. They
- * were two stacks of cards with two different caps; they are one row now, and
+ * were two stacks of cards with two different caps; they are one rail now, and
  * the merge is the reason this is a module rather than inline JSX.
  */
 import type { DelegationRun } from "./agents";
@@ -101,7 +101,7 @@ function delegationState(run: DelegationRun): RunState {
 }
 
 /**
- * Both families, one row. Agents first: a delegation is the shorter-lived of
+ * Both families, one rail. Agents first: a delegation is the shorter-lived of
  * the two, which is the same ordering argument the two stacked sections already
  * used (delegations above terminals).
  */
@@ -142,4 +142,21 @@ export function toRunAvatars(delegations: DelegationRun[], terminals: TerminalRu
  */
 export function promotedKeys(avatars: RunAvatar[]): string[] {
   return avatars.filter((a) => a.state === "attention").map((a) => a.key);
+}
+
+/**
+ * Round 31 (2026-12-13): px the chat column shifts right so a circle in the rail
+ * never covers text. The rail sits right beside the centred column, in the margin
+ * m = (pane − column) / 2; the column moves by whatever the margin lacks —
+ * continuously, so nothing jumps as the pane narrows — and an idle chat reserves
+ * nothing.
+ */
+export function railInset(paneWidth: number, columnWidth: number, railWidth: number, hasRuns: boolean): number {
+  if (!hasRuns) return 0;
+  return Math.max(0, railWidth - (paneWidth - columnWidth) / 2);
+}
+
+/** Round 31: the rail's left offset in the pane, so it hugs the column rather than the pane's far edge. */
+export function railLeft(paneWidth: number, columnWidth: number, railWidth: number): number {
+  return Math.max(0, (paneWidth - columnWidth) / 2 - railWidth);
 }

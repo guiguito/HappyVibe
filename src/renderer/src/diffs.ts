@@ -44,7 +44,9 @@ export function toolDiff(toolName: string, args: unknown): ToolDiff | null {
 
   if (toolName === "write") {
     if (typeof a.content !== "string") return null;
-    return { kind: "write", path: a.path, lines: a.content.split("\n").map((text) => ({ type: "add", text })) };
+    // A trailing newline ends the last line, it doesn't start another (git counts the same).
+    const rows = a.content === "" ? [] : a.content.replace(/\n$/, "").split("\n");
+    return { kind: "write", path: a.path, lines: rows.map((text) => ({ type: "add", text })) };
   }
 
   if (toolName !== "edit") return null;
@@ -62,4 +64,20 @@ export function toolDiff(toolName: string, args: unknown): ToolDiff | null {
     lines.push(...hunkLines(e.oldText as string, e.newText as string));
   });
   return { kind: "edit", path: a.path, lines };
+}
+
+/**
+ * The git-style receipt for a card: lines added and removed, counted from the
+ * same lines the card unfolds (the `···` separator between edits is neither).
+ * Null when there is no diff yet (args still streaming, or malformed).
+ */
+export function diffCounts(d: ToolDiff | null): { added: number; removed: number } | null {
+  if (!d) return null;
+  let added = 0;
+  let removed = 0;
+  for (const l of d.lines) {
+    if (l.type === "add") added++;
+    else if (l.type === "del") removed++;
+  }
+  return { added, removed };
 }

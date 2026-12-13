@@ -100,10 +100,46 @@ describe("insertAtComposer — caret and selection", () => {
     }
   });
 
-  it("keeps multi-line inserted text intact (the accepted round-2 trade-off)", () => {
-    // Send-to-chat with a code selection now splices at the caret. The content
+  it("keeps multi-line inserted text intact (non-block inserts splice at the caret)", () => {
+    // A non-block insert (dictation) splices at the caret. The content
     // must survive verbatim even though it is padded with a space.
     const r = insertAtComposer("look at this", "const x = 1\nconst y = 2", 12, 12);
     expect(r.value).toBe("look at this const x = 1\nconst y = 2");
+  });
+});
+
+describe("insertAtComposer — block mode", () => {
+  const b = { block: true };
+
+  it("lands in an empty composer with no leading blank lines", () => {
+    expect(insertAtComposer("", "> q", 0, 0, b)).toEqual({ value: "> q\n\n", caret: 5 });
+  });
+
+  it("starts its own line after text, with exactly one newline before", () => {
+    expect(insertAtComposer("hello", "> q", 5, 5, b)).toEqual({ value: "hello\n> q\n\n", caret: 11 });
+  });
+
+  it("adds no newline before when the caret already sits at a line start", () => {
+    expect(insertAtComposer("hello\n", "> q", 6, 6, b).value).toBe("hello\n> q\n\n");
+  });
+
+  it("splits a line: the rest follows the blank line, its leading space trimmed", () => {
+    const r = insertAtComposer("ab cd", "> q", 2, 2, b);
+    expect(r.value).toBe("ab\n> q\n\ncd");
+    expect(r.caret).toBe("ab\n> q\n\n".length);
+  });
+
+  it("at the end of a line followed by a newline leaves exactly one blank line", () => {
+    expect(insertAtComposer("ab\ncd", "> q", 2, 2, b).value).toBe("ab\n> q\n\ncd");
+  });
+
+  it("replaces a selection and keeps the caret after the blank line", () => {
+    const r = insertAtComposer("one TWO three", "> q", 4, 7, b);
+    expect(r.value).toBe("one\n> q\n\nthree");
+    expect(r.caret).toBe("one\n> q\n\n".length);
+  });
+
+  it("leaves non-block calls alone", () => {
+    expect(insertAtComposer("hello", "x", 5, 5).value).toBe("hello x");
   });
 });

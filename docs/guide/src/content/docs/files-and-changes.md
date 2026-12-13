@@ -53,7 +53,7 @@ The bar at the top of the file holds its controls. The first three form a switch
 - **Edit source** (a code icon): the file as text, ready to edit. Press ⌘F on macOS or Ctrl+F on Windows and Linux to search it.
 - **Changes** (two arrows), shown only when the file differs from your last saved version: "What changed since your last save". See [Undo one change](#undo-one-change).
 - **Preview rendered** (an eye icon), for Markdown and HTML files, which open in the preview first. An HTML preview runs no scripts, so it's a quick look, not a working page.
-- A speech-bubble button, shown while you have lines selected. Its tooltip names them, for example "Send lines 3–8 to the chat". It drops the lines into the message box of the session you're in, and never sends them for you.
+- A speech-bubble button, shown while you have lines selected. Its tooltip names them, for example "Send lines 3–8 to the chat". It drops the lines into the message box of the session you're in, on their own lines, and never sends them for you.
 - **Save**, with a dot on it while you have unsaved changes. The file's tab carries the same dot: "Unsaved changes".
 
 The editor opens text files up to 1 MB. A bigger file says "Too large to edit here". A file that isn't text, like an image or a Word document, says "Binary file". To have the agent read a PDF or a Word document, attach it to a message instead ([Session view](/docs/session-view/)).

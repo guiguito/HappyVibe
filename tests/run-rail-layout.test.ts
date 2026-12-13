@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
  */
 const chat = readFileSync("src/renderer/src/components/ChatView.tsx", "utf8");
 const term = readFileSync("src/renderer/src/components/TerminalRunCard.tsx", "utf8");
+const transcript = readFileSync("src/renderer/src/components/Transcript.tsx", "utf8");
 const rail = chat.slice(chat.indexOf("function RunRail"), chat.indexOf("export const GAUGE_TONE"));
 
 describe("the run rail replaced the two card stacks", () => {
@@ -38,18 +39,48 @@ describe("the run rail replaced the two card stacks", () => {
 });
 
 describe("the overlay's geometry is the one that was specced", () => {
-  it("the sticky container is a positioning ancestor", () => {
-    // An `absolute` overlay inside the sticky header positions against the
-    // nearest POSITIONED ancestor. Without `relative` here it escapes to the
-    // pane and lands somewhere else entirely.
-    expect(chat).toContain('className="sticky top-0 z-20 px-6 relative max-w-chat mx-auto w-full"');
+  it("the circles stack in a sticky column that is a positioning ancestor", () => {
+    // Round 31 (2026-12-13): a column at the chat's left, not a row above it.
+    // `relative` keeps every `absolute` panel inside it anchored to the rail
+    // instead of escaping to the pane.
+    expect(rail).toContain('className="sticky top-0 z-20 relative w-14 flex flex-col items-center gap-2 pt-3"');
+    const column = rail.slice(rail.indexOf("ref={rowRef}"), rail.indexOf("ref={rowRef}") + 200);
+    expect(column).toContain("flex-col");
+    expect(column).not.toContain("flex-wrap");
   });
 
-  it("the overlay is left-anchored, not centred", () => {
+  it("the rail slot takes no height, so it never pushes the transcript down", () => {
+    expect(transcript).toContain('className="sticky top-0 z-20 h-0 w-fit"');
+    // The rail comes BEFORE the header: both are sticky at top 0, and the header's
+    // lower layer means its padding never steals a click meant for a circle.
+    expect(transcript.indexOf("{rail}")).toBeLessThan(transcript.indexOf("{header}"));
+    expect(transcript).toContain('className="sticky top-0 z-10 px-6 max-w-chat mx-auto w-full"');
+  });
+
+  it("the narrow-pane inset pads both the column and the promoted header", () => {
+    expect(transcript).toContain("railInset(");
+    expect(transcript.match(/style=\{insetStyle\}/g)?.length).toBe(2);
+    // The inset rides on top of px-6, and the slot hugs the centred column.
+    expect(transcript).toContain("paddingLeft: GUTTER + railGeom.inset");
+    expect(transcript).toContain("style={{ marginLeft: railGeom.left }}");
+  });
+
+  it("the overlay opens to the right of its circle, top-aligned", () => {
     const overlay = chat.slice(chat.indexOf("RUN_RAIL_OVERLAY ="), chat.indexOf("RUN_RAIL_OVERLAY =") + 200);
     expect(overlay).toContain("absolute");
-    expect(overlay).toContain("left-0");
+    expect(overlay).toContain("left-full top-0 ml-2");
+    expect(overlay).not.toContain("left-0");
     expect(overlay).not.toContain("mx-auto");
+  });
+
+  it("the hover readout sits to the right of the circle too", () => {
+    const readout = rail.slice(rail.indexOf("hover === a.key && open !== a.key"));
+    expect(readout.slice(0, 900)).toContain("absolute left-full top-0 pl-1 z-20");
+  });
+
+  it("promoted cards stay at the top of the chat, in the header slot", () => {
+    expect(chat).toMatch(/header=\{[\s\S]{0,400}<RunRail[\s\S]{0,40}slot="header"/);
+    expect(chat).toMatch(/rail=\{[\s\S]{0,400}<RunRail[\s\S]{0,40}slot="rail"/);
   });
 
   it("nothing in the rail climbs above the cards' own layer", () => {
@@ -287,7 +318,9 @@ describe("the overlay and the hover readout (A3)", () => {
     // can land on a panel that is already dying — or worse, feel like it
     // worked. Instant is the safe direction here.
     const readout = rail.slice(rail.indexOf("hover === a.key && open !== a.key"));
-    expect(readout.slice(0, 900)).toContain("pt-1");
+    // Round 31: the panel opens to the circle's RIGHT, so the gap-closing
+    // padding is on its left.
+    expect(readout.slice(0, 900)).toContain("pl-1");
     expect(readout.slice(0, 900)).not.toContain("data-[leaving]");
   });
 
@@ -300,8 +333,8 @@ describe("the overlay and the hover readout (A3)", () => {
     expect(rail).not.toMatch(/\bz-(?:3\d|4\d|5\d|\[\d{3}\])\b/);
   });
 
-  it("the sticky wrapper string is untouched", () => {
-    expect(chat).toContain('className="sticky top-0 z-20 px-6 relative max-w-chat mx-auto w-full"');
+  it("the sticky column string is the specced one", () => {
+    expect(rail).toContain('className="sticky top-0 z-20 relative w-14 flex flex-col items-center gap-2 pt-3"');
   });
 });
 
