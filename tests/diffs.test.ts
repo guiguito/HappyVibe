@@ -79,3 +79,10 @@ test("diffCounts is null when there is no diff yet (streaming or malformed args)
   expect(diffCounts(null)).toBeNull();
   expect(diffCounts(toolDiff("edit", { path: "a", edits: [{ oldText: "a" }] }))).toBeNull();
 });
+
+test("a trailing newline does not add a phantom line (git counts the same)", () => {
+  expect(diffCounts(toolDiff("write", { path: "a", content: "l1\nl2\nl3\n" }))).toEqual({ added: 3, removed: 0 });
+  expect(toolDiff("write", { path: "a", content: "l1\n" })!.lines).toEqual([{ type: "add", text: "l1" }]);
+  expect(diffCounts(toolDiff("write", { path: "a", content: "" }))).toEqual({ added: 0, removed: 0 });
+  expect(diffCounts(toolDiff("edit", { path: "a", edits: [{ oldText: "a\n", newText: "b\n" }] }))).toEqual({ added: 1, removed: 1 });
+});

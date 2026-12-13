@@ -44,7 +44,9 @@ export function toolDiff(toolName: string, args: unknown): ToolDiff | null {
 
   if (toolName === "write") {
     if (typeof a.content !== "string") return null;
-    return { kind: "write", path: a.path, lines: a.content.split("\n").map((text) => ({ type: "add", text })) };
+    // A trailing newline ends the last line, it doesn't start another (git counts the same).
+    const rows = a.content === "" ? [] : a.content.replace(/\n$/, "").split("\n");
+    return { kind: "write", path: a.path, lines: rows.map((text) => ({ type: "add", text })) };
   }
 
   if (toolName !== "edit") return null;

@@ -58,7 +58,8 @@ export function streamedLines(raw: string): number | null {
   if (!c) return null;
   const body = raw.slice(c.body, c.close >= 0 ? c.close : undefined);
   // ponytail: counts the two-char escape `\n`; a literal backslash before an `n` miscounts by one.
-  return body.split("\\n").length;
+  // A trailing newline ends the last line rather than starting another, as in `toolDiff`.
+  return body === "" ? 0 : body.replace(/\\n$/, "").split("\\n").length;
 }
 
 const ARG_KEYS = ["path", "command", "intent", "url", "query"] as const;

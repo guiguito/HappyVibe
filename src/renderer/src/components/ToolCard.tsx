@@ -441,10 +441,19 @@ export function previewLines(toolName: string, text: string, lines = 3): string[
   return HEAD_PREVIEW_TOOLS.has(toolName) ? kept.slice(0, lines) : kept.slice(-lines);
 }
 
-/** A web result's first line ("41,203 chars total, showing 0–16,000"), the receipt
- * the card header carries now that the face shows no preview. Null for other tools. */
+/** The short fact a web result's first line carries (src/main/webTools.ts shapes),
+ * for the card header: "41,203 chars total, showing 0–16,000" for a fetch, "3 results"
+ * for a search, "120 pages" for a map, "5 pages · 12,345 chars" for a crawl. The raw line
+ * holds a URL or the query, far too long for a header. Null for other tools or any other shape. */
 export function webFactsLine(toolName: string, text: string): string | null {
-  return HEAD_PREVIEW_TOOLS.has(toolName) ? (previewLines(toolName, text, 1)[0] ?? null) : null;
+  const first = HEAD_PREVIEW_TOOLS.has(toolName) ? previewLines(toolName, text, 1)[0] : undefined;
+  if (!first) return null;
+  const m =
+    toolName === "web_fetch" ? first.match(/(\d[\d,]* chars total, showing [\d,]+–[\d,]+)\)\.$/)
+    : toolName === "web_search" ? first.match(/ — (no results|\d+ results?)\.$/)
+    : toolName === "web_map" ? first.match(/^Listed ([\d,]+ pages?) on /)
+    : first.match(/^Read ([\d,]+ pages?) from .*\(([\d,]+ chars of text)\)\.$/);
+  return m ? m.slice(1).join(" · ") : null;
 }
 
 /** W1.1: raw tool name + args + result — always behind the "details" toggle. */
@@ -933,7 +942,9 @@ export function ToolCard({
   const factsLine =
     card.toolName === "document_read"
       ? ((card.result as { details?: { factsLine?: unknown } } | undefined)?.details?.factsLine as string | undefined)
-      : (webFactsLine(card.toolName, resultText(card.result) ?? "") ?? undefined);
+      : card.status === "error"
+        ? undefined
+        : (webFactsLine(card.toolName, resultText(card.result) ?? "") ?? undefined);
   // A no-op edit (0 and 0) shows no receipt rather than "+0".
   const counts = diffCounts(diff);
   const receipt = counts && counts.added + counts.removed > 0 ? counts : null;
@@ -984,7 +995,7 @@ export function ToolCard({
             shown. Muted, beside the path, because it is a receipt rather than a
             headline. */}
         {factsLine && (
-          <span className="shrink-0 font-mono text-[11px] text-ink-soft" title={factsLine}>
+          <span className="shrink-0 max-w-[40%] truncate font-mono text-[11px] text-ink-soft" title={factsLine}>
             {factsLine}
           </span>
         )}
