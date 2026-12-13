@@ -84,9 +84,9 @@ On a message:
 
 On a tool card:
 
-- An edit shows its diff straight away; click the card's title to fold it. A new file's contents open when you click the title. Other tools open their details.
+- Cards start folded, on one line. An edit shows how much it changed, like a git client does: a green `+12` for lines added and a red `−3` for lines removed. A new file shows `+40`. Click the title to see the diff. Other tools open their details.
 - **⋯** ("Show details", "Hide details") shows exactly what the tool was given and what it returned.
-- A command's last few lines of output show on the card. Click them to see the full output. A failed call shows its error on one line; click it to see the full error.
+- A command's output isn't shown on the card. Click the title or **⋯** to see it. A web result shows its size next to the title, like "41,203 chars total, showing 0–16,000". A screenshot, a saved memory and a button to open a session stay on the card. A failed call shows its error on one line; click it to see the full error.
 - A file path on the card opens the file in a tab ("Open … in the editor"). Hover over it for **Reveal in Finder** on macOS, **Show in File Explorer** on Windows or **Show in file manager** on Linux, and for **Copy path** ("Copy absolute path").
 
 And around them:

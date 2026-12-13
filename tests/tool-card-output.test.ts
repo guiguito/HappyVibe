@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { OUTPUT_TOOLS, outputTail, previewLines, resultText } from "../src/renderer/src/components/ToolCard";
+import { OUTPUT_TOOLS, outputTail, previewLines, resultText, webFactsLine } from "../src/renderer/src/components/ToolCard";
 
 // Round 16 — a bash card rendered `JSON.stringify(result)`, so command output
 // reached the user as escaped \n inside an envelope. The RESTORE path already
@@ -130,5 +130,44 @@ describe("previewLines (§32)", () => {
     expect(previewLines("web_fetch", "")).toEqual([]);
     expect(previewLines("web_fetch", "[UNTRUSTED page content]\n")).toEqual([]);
     expect(previewLines("bash", "\n \n")).toEqual([]);
+  });
+});
+
+// Round 31: the face preview is gone; a web result's first line moves into the header.
+describe("webFactsLine (round 31)", () => {
+  test("is the result's first line, wrapper skipped", () => {
+    expect(webFactsLine("web_fetch", "41,203 chars total, showing 0–16,000\nbody…")).toBe("41,203 chars total, showing 0–16,000");
+    expect(webFactsLine("web_fetch", '<untrusted source="web">\n41,203 chars total\nbody\n</untrusted>')).toBe("41,203 chars total");
+  });
+
+  test("only web tools, and nothing when there is nothing", () => {
+    expect(webFactsLine("bash", "41,203 chars total")).toBeNull();
+    expect(webFactsLine("web_search", "")).toBeNull();
+  });
+});
+
+describe("the collapsed card face (round 31)", () => {
+  const src = readFileSync(path.join(process.cwd(), "src/renderer/src/components/ToolCard.tsx"), "utf8");
+
+  test("the diff starts closed and the old labels and preview are gone", () => {
+    expect(src).not.toContain('useState(diff?.kind === "edit")');
+    expect(src).not.toContain("new file · ");
+    expect(src).not.toContain("previewLines(card.toolName, text)");
+  });
+
+  test("the four things a decision put on the face stay", () => {
+    for (const s of ["cardImages", "MemoryCardBody", "errorSummary(card.result)", "sessionTargetOf(card)"]) {
+      expect(src, s).toContain(s);
+    }
+  });
+
+  test("a no-op edit (0 and 0) draws no receipt", () => {
+    expect(src).toContain("counts.added + counts.removed > 0");
+  });
+
+  test("the receipt is token-coloured, with U+2212 for the minus", () => {
+    expect(src).toContain("text-leaf");
+    expect(src).toContain("text-berry");
+    expect(src).toContain("−{receipt.removed}");
   });
 });
