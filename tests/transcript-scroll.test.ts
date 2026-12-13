@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
-import { followAfter, isNearBottom, isScrollbarHit, isUnfollowIntent } from "../src/renderer/src/components/Transcript";
+import { followAfter, isNearBottom, isScrollbarHit, isUnfollowIntent, shouldPin, USER_GROWTH_MS } from "../src/renderer/src/components/Transcript";
 
 const el = (
   scrollTop: number,
@@ -127,7 +127,7 @@ describe("jump to latest", () => {
   });
 
   test("the scroll container keeps its own handler after the wrapper lands", () => {
-    expect(src).toContain("ref={scrollRef} onScroll={onScroll}");
+    expect(src).toContain("ref={scrollBox} onScroll={onScroll}");
   });
 });
 
@@ -183,6 +183,26 @@ describe("followAfter", () => {
   test("a scroll never clears the follow", () => {
     expect(followAfter(true, { type: "scroll", movedDown: false, nearBottom: false })).toBe(true);
   });
+  test("…unless it moved UP while a pointer is held in the box (drag-select autoscroll, touch pan)", () => {
+    expect(followAfter(true, { type: "scroll", movedUp: true, pointerHeld: true })).toBe(false);
+    expect(followAfter(true, { type: "scroll", movedUp: true, pointerHeld: false })).toBe(true);
+    expect(followAfter(true, { type: "scroll", movedDown: true, nearBottom: true, pointerHeld: true })).toBe(true);
+    expect(followAfter(true, { type: "scroll", pointerHeld: true })).toBe(true); // no movement
+  });
+});
+
+describe("shouldPin (growth while following)", () => {
+  test("agent growth pins", () => {
+    expect(shouldPin(true, 10_000, -Infinity)).toBe(true);
+    expect(shouldPin(true, 10_000, 10_000 - USER_GROWTH_MS)).toBe(true);
+  });
+  test("growth right after a click in the column (a card expanding) does not", () => {
+    expect(shouldPin(true, 10_000, 10_000 - 50)).toBe(false);
+    expect(shouldPin(true, 10_000, 10_000 - USER_GROWTH_MS + 1)).toBe(false);
+  });
+  test("never while not following", () => {
+    expect(shouldPin(false, 10_000, -Infinity)).toBe(false);
+  });
 });
 
 describe("follow wiring (source scan)", () => {
@@ -196,6 +216,21 @@ describe("follow wiring (source scan)", () => {
     expect(src).toContain('window.addEventListener("keydown"');
     expect(src).toContain("onWheel=");
     expect(src).toContain("onPointerDown=");
+  });
+  test("the scroll box's ResizeObserver hangs off a callback ref too (it can mount after the rail)", () => {
+    expect(src).toMatch(/const scrollBox = useCallback/);
+    expect(src).not.toContain("}, [hasRail]);");
+  });
+  test("a hidden tab neither measures nor hears keys", () => {
+    expect(src).toContain("if (!box.clientWidth) return;");
+    expect(src).toMatch(/offsetParent === null\) return;/);
+  });
+  test("a body-focus key counts only for the transcript last pointed at", () => {
+    expect(src).toMatch(/let lastPointerBox/);
+    expect(src).toMatch(/t === document\.body && lastPointerBox !== scrollRef\.current/);
+  });
+  test("a search jump stops the follow before it scrolls", () => {
+    expect(src).toMatch(/lastMatch\.current = matchKey;\s*setFollow\(false\);[^\n]*\n\s*ranges\[active\]/);
   });
   test("scroll anchoring stays on", () => {
     expect(src).not.toContain("overflow-anchor");

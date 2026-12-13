@@ -63,7 +63,7 @@ Closing a terminal tab stops whatever is running in it. If something is still ru
 
 The agent can open terminals of its own, for things that keep running, like a dev server or a watcher. Each command it runs there goes through the same permission check as any other command: it asks, unless one of your rules already allows it.
 
-An agent terminal doesn't open a tab. It shows up as a circle in the column at the left of the conversation. Hover the circle to see its last few lines. Click it to open its card, which shows the command, what the agent says it's for, how long it has been running, and a live terminal you can type into. The card has three buttons:
+An agent terminal doesn't open a tab. It shows up as a circle in the run rail, the column at the left of the conversation. Hover the circle to see its last few lines. Click it to open its card, which shows the command, what the agent says it's for, how long it has been running, and a live terminal you can type into. The card has three buttons:
 
 - **Open as tab**: "Move this terminal into a tab of its own"
 - **◼ Stop**: "Stop this terminal and the process in it". It doesn't ask first, so you can always stop an agent terminal in one click.

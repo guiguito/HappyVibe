@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { docUrl, ERROR_GUIDE_LABEL } from "../docsLinks";
@@ -16,13 +16,16 @@ import { busyStatus, type Activity, type ToolDraft } from "../busyStatus";
 import { toolLabel } from "../toolLabel";
 import { FORK_MARKER_PREFIX, STARTED_MARKER_PREFIX, forkMarkerCopy, startedMarkerCopy } from "../fork";
 import { GoTo } from "./GoTo";
-import { railInset } from "../runRail";
+import { railInset, railLeft } from "../runRail";
 import { quotableSelection, toQuote } from "../quoteSelection";
 import type { View } from "./Sidebar";
 
 // Feedback round 3 #4: user messages longer than this render collapsed with a
 // "Show more" toggle. ponytail: single char threshold ~ "10 pages"; tune if needed.
 const LONG_MESSAGE_CHARS = 3000;
+
+/** px-6, the chat column's own side padding — kept between text and the run rail. */
+const GUTTER = 24;
 
 /** Copy-to-clipboard button (feedback round 3 #9). Brief "Copied" ack. */
 function CopyButton({ text, label }: { text: string; label: string }): React.JSX.Element {
@@ -628,7 +631,14 @@ export function isUnfollowIntent(e: {
   targetIsEditable?: boolean;
   /** pointerdown: on the scroll box's scrollbar strip, not its content or margin. */
   onScrollbar?: boolean;
+  /** scroll: scrollTop went down (towards the top of the transcript). */
+  movedUp?: boolean;
+  /** scroll: a primary-button or touch pointer is held down inside the box. */
+  pointerHeld?: boolean;
 }): boolean {
+  // A scroll is the browser's unless a pointer is held in the box: then an upward
+  // one is drag-select autoscroll or a touch pan — the user reading back.
+  if (e.type === "scroll") return !!e.movedUp && !!e.pointerHeld;
   if (e.type === "wheel") return (e.deltaY ?? 0) < 0 && !e.ctrlKey && !e.nestedScrollsUp;
   if (e.type === "keydown") return !e.targetIsEditable && (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "Home");
   if (e.type === "pointerdown") return !!e.onScrollbar;
@@ -636,9 +646,25 @@ export function isUnfollowIntent(e: {
 }
 
 /**
- * Round 31 — the whole follow decision. Intent clears it; a scroll event may only
- * re-latch, and only when it moved DOWN to near the bottom (anchoring phantoms and
- * wheel-ups move up); growth ("resize") never changes it.
+ * Round 31: how long after a pointerdown in the column growth counts as the user's
+ * (a card they clicked open) and is not re-pinned — a click-to-expand that lands
+ * the view on the diff's tail hides what was just opened. 400 ms covers a click
+ * plus the card's expand render; agent growth outside that window still pins.
+ */
+export const USER_GROWTH_MS = 400;
+export function shouldPin(follow: boolean, now: number, lastUserPointer: number): boolean {
+  return follow && now - lastUserPointer >= USER_GROWTH_MS;
+}
+
+/** Round 31: the scroll box the user last pressed in. All chat tabs stay mounted, so
+ *  a key with focus on the body belongs to this one transcript, not to every one. */
+let lastPointerBox: HTMLElement | null = null;
+
+/**
+ * Round 31 — the whole follow decision. Intent clears it; a scroll event re-latches
+ * only when it moved DOWN to near the bottom (anchoring phantoms and wheel-ups move
+ * up), and clears it only when it moved UP under a held pointer; growth ("resize")
+ * never changes it.
  */
 export function followAfter(
   follow: boolean,
@@ -776,7 +802,7 @@ export function Transcript({
   promptWaiting?: boolean;
 }): React.JSX.Element {
   const bottom = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   /**
    * Whether to keep following the transcript. Only the USER clears it
    * (`isUnfollowIntent`: wheel up, a reading-back key, the scrollbar); any
@@ -807,15 +833,18 @@ export function Transcript({
     bottom.current?.scrollIntoView({ block: "end" });
   };
 
-  // Re-latch only. A scroll event may be the browser's (anchoring), so it can
-  // never stop the follow — the wheel / key / scrollbar handlers below do that.
+  // A scroll event may be the browser's (anchoring), so on its own it only
+  // re-latches; it stops the follow only when it moved up under a held pointer.
   const lastTop = useRef(0);
+  const pointerHeld = useRef(false);
+  const lastUserPointer = useRef(-Infinity);
   const onScroll = (): void => {
     const box = scrollRef.current;
     if (!box) return;
     const movedDown = box.scrollTop > lastTop.current;
+    const movedUp = box.scrollTop < lastTop.current;
     lastTop.current = box.scrollTop;
-    setFollow(followAfter(follow.current, { type: "scroll", movedDown, nearBottom: isNearBottom(box) }));
+    setFollow(followAfter(follow.current, { type: "scroll", movedDown, movedUp, pointerHeld: pointerHeld.current, nearBottom: isNearBottom(box) }));
     setQuote((q) => (q ? locateQuote() : q));
   };
 
@@ -830,7 +859,8 @@ export function Transcript({
   }, [items, busy, streaming, thinking]);
 
   // Growth the items effect cannot see (images loading, a card expanding, code
-  // highlighting) still keeps the bottom in view while following. A callback ref:
+  // highlighting) still keeps the bottom in view while following — except growth
+  // just after a click in the column, which is the user opening a card. A callback ref:
   // the column is absent in an empty session and mounts later.
   const ro = useRef<ResizeObserver | null>(null);
   const colEl = useRef<HTMLDivElement | null>(null);
@@ -840,7 +870,7 @@ export function Transcript({
     colEl.current = el;
     if (!el) return;
     ro.current = new ResizeObserver(() => {
-      if (follow.current) bottom.current?.scrollIntoView({ block: "end" });
+      if (shouldPin(follow.current, performance.now(), lastUserPointer.current)) bottom.current?.scrollIntoView({ block: "end" });
       // Density changes the column's width without touching the pane's.
       measureRail();
     });
@@ -849,33 +879,47 @@ export function Transcript({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- measureRail reads refs only
   }, []);
 
-  // Round 31 (§12): the rail sits in the margin beside the centred column; a
-  // pane too narrow to have one pads the column (and the header) by the rail's
-  // width instead, so a circle never covers text. `paneW` caps the width of the
-  // card a circle opens, which must fit beside the rail.
-  const railBox = useRef<HTMLDivElement>(null);
-  const [railGeom, setRailGeom] = useState({ inset: 0, paneW: 0 });
+  // Round 31 (§12): the rail sits right beside the centred column (`railLeft`); a
+  // margin too narrow for it pads the column (and the header) by what it lacks
+  // (`railInset`), on top of px-6's own gutter, so text stays 24px clear of a
+  // circle. `--hv-pane-w` is the width from the rail's left edge to the pane's
+  // right edge: it caps the card a circle opens, so the card can't spill out.
+  const railBox = useRef<HTMLDivElement | null>(null);
+  const [railGeom, setRailGeom] = useState({ inset: 0, left: 0, paneW: 0 });
   const measureRail = (): void => {
     const box = scrollRef.current;
     const col = colEl.current;
     if (!box || !col) return;
-    const inset = railInset(box.clientWidth, col.offsetWidth, railBox.current?.offsetWidth ?? 0, railBox.current !== null);
-    const paneW = box.clientWidth;
-    setRailGeom((g) => (g.inset === inset && g.paneW === paneW ? g : { inset, paneW }));
+    if (!box.clientWidth) return; // a hidden tab (display:none) measures 0 — keep the last geometry
+    const railW = railBox.current?.offsetWidth ?? 0;
+    const inset = railInset(box.clientWidth, col.offsetWidth, railW, railBox.current !== null);
+    const left = railBox.current ? railLeft(box.clientWidth, col.offsetWidth, railW) : 0;
+    const paneW = box.clientWidth - left;
+    setRailGeom((g) => (g.inset === inset && g.left === left && g.paneW === paneW ? g : { inset, left, paneW }));
   };
   const hasRail = rail != null;
-  useLayoutEffect(() => {
+  // The pane and the rail slot are watched from callback refs: either can mount
+  // late (the scroll box after an empty state, the slot with the first run), and
+  // the circles column grows from 0 to its width as its first circle lands.
+  const sizeRo = useRef<ResizeObserver | null>(null);
+  const watch = (prev: Element | null, el: Element | null): void => {
+    sizeRo.current ??= new ResizeObserver(() => measureRail());
+    if (prev) sizeRo.current.unobserve(prev);
+    if (el) sizeRo.current.observe(el);
+  };
+  const scrollBox = useCallback((el: HTMLDivElement | null) => {
+    watch(scrollRef.current, el);
+    scrollRef.current = el;
     measureRail();
-    const box = scrollRef.current;
-    if (!box) return;
-    const r = new ResizeObserver(measureRail);
-    r.observe(box);
-    // The circles column grows from 0 to its width as its first circle lands.
-    if (railBox.current) r.observe(railBox.current);
-    return () => r.disconnect();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- measureRail reads refs only
-  }, [hasRail]);
-  const insetStyle = railGeom.inset ? { paddingLeft: railGeom.inset } : undefined;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- watch and measureRail read refs only
+  }, []);
+  const railSlot = useCallback((el: HTMLDivElement | null) => {
+    watch(railBox.current, el);
+    railBox.current = el;
+    measureRail();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- watch and measureRail read refs only
+  }, []);
+  const insetStyle = railGeom.inset ? { paddingLeft: GUTTER + railGeom.inset } : undefined;
 
   // Round 31: a selection inside the transcript offers "Add to message". Shown on
   // mouseup (not mid-drag, when it would sit under the pointer). The USER's own
@@ -926,17 +970,30 @@ export function Transcript({
   }, []);
 
   // Keys: Chromium scrolls the transcript on PageUp/↑ while focus stays on the
-  // body, so listen on window — body or inside the box counts, a composer never.
+  // body, so listen on window — inside the box counts, the body only for the
+  // transcript last pressed in (every chat tab stays mounted), a hidden tab and
+  // a composer never.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement;
+      if (scrollRef.current?.offsetParent === null) return;
+      if (t === document.body && lastPointerBox !== scrollRef.current) return;
       if (t !== document.body && !scrollRef.current?.contains(t)) return;
       const targetIsEditable = t.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName);
       if (!targetIsEditable && /^(PageUp|PageDown|Home|End|ArrowUp|ArrowDown| )$/.test(e.key)) setQuote(null);
       setFollow(followAfter(follow.current, { type: "keydown", key: e.key, targetIsEditable }));
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // pointerup never comes after a native drag (dragend) or a touch pan (the
+    // browser cancels the pointer, then touchend), so all three release it.
+    const release = (): void => { pointerHeld.current = false; };
+    const ends = ["pointerup", "touchend", "touchcancel", "dragend"] as const;
+    for (const ev of ends) window.addEventListener(ev, release);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      for (const ev of ends) window.removeEventListener(ev, release);
+      if (lastPointerBox === scrollRef.current) lastPointerBox = null;
+    };
   }, []);
 
   // Round 15: land at the bottom when a session's history first arrives.
@@ -1012,6 +1069,7 @@ export function Transcript({
     const matchKey = `${q}\0${active}`;
     if (lastMatch.current !== matchKey) {
       lastMatch.current = matchKey;
+      setFollow(false); // or the follow (whole history mounting, the next frame) pulls the view back down
       ranges[active].startContainer.parentElement?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
     return () => {
@@ -1044,7 +1102,7 @@ export function Transcript({
       {/* Scroll anchoring stays ON: with only user input able to stop the follow a phantom
           scroll is harmless, and anchoring is what keeps a scrolled-up reader's text still. */}
       <div
-        ref={scrollRef} onScroll={onScroll} onMouseUp={showQuote}
+        ref={scrollBox} onScroll={onScroll} onMouseUp={showQuote}
         onWheel={(e) => {
           setQuote(null);
           const box = scrollRef.current;
@@ -1058,6 +1116,9 @@ export function Transcript({
         onPointerDown={(e) => {
           const box = scrollRef.current;
           const onScrollbar = !!box && e.target === box && isScrollbarHit(e.nativeEvent.offsetX, box.clientWidth);
+          lastPointerBox = box;
+          pointerHeld.current = e.button === 0 || e.pointerType === "touch";
+          if (!onScrollbar && colEl.current?.contains(e.target as Node)) lastUserPointer.current = performance.now();
           if (onScrollbar) setQuote(null);
           setFollow(followAfter(follow.current, { type: "pointerdown", onScrollbar }));
         }}
@@ -1069,7 +1130,7 @@ export function Transcript({
             out of it. It comes BEFORE the header and sits a layer above it, so
             the header's padding never paints over — or takes a click from — a circle. */}
         {hasRail && (
-          <div ref={railBox} className="sticky top-0 z-20 h-0 w-fit">
+          <div ref={railSlot} className="sticky top-0 z-20 h-0 w-fit" style={{ marginLeft: railGeom.left }}>
             {rail}
           </div>
         )}

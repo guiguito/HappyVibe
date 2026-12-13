@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarHue, toRunAvatars, promotedKeys, railInset, RUN_STATE_RING, type RunAvatar } from "../src/renderer/src/runRail";
+import { avatarHue, toRunAvatars, promotedKeys, railInset, railLeft, RUN_STATE_RING, type RunAvatar } from "../src/renderer/src/runRail";
 import type { DelegationRun } from "../src/renderer/src/agents";
 import type { TerminalRun } from "../src/renderer/src/components/TerminalRunCard";
 
@@ -158,17 +158,27 @@ describe("domKey — stable DOM identity across the async re-key (A1)", () => {
 });
 
 /**
- * Round 31 (2026-12-13): the rail is a column at the chat's left. A wide pane
- * has a margin beside the centred column for it, and nothing moves; a narrow
- * one shifts the column right by the rail's width, and only while a run exists.
+ * Round 31 (2026-12-13): the rail is a column right beside the centred chat
+ * column. A wide pane has a margin m = (pane − column) / 2 for it, and nothing
+ * moves; a margin narrower than the rail shifts the column right by what is
+ * missing — continuously, so nothing jumps at the threshold — and only while a
+ * run exists.
  */
 describe("railInset", () => {
   it("a wide pane keeps the rail in the margin: no inset", () => {
     expect(railInset(1400, 768, 56, true)).toBe(0);
   });
 
-  it("a narrow pane shifts the column by the rail's width", () => {
-    expect(railInset(800, 768, 56, true)).toBe(56);
+  it("a narrow pane shifts the column by what the margin lacks", () => {
+    expect(railInset(800, 768, 56, true)).toBe(40); // margin 16
+  });
+
+  it("a mid pane shifts it by less", () => {
+    expect(railInset(840, 768, 56, true)).toBe(20); // margin 36
+  });
+
+  it("a pane no wider than the column shifts it by the whole rail", () => {
+    expect(railInset(600, 600, 56, true)).toBe(56);
   });
 
   it("an idle chat reserves nothing", () => {
@@ -177,5 +187,23 @@ describe("railInset", () => {
 
   it("a margin exactly the rail's width is enough", () => {
     expect(railInset(880, 768, 56, true)).toBe(0);
+  });
+});
+
+describe("railLeft", () => {
+  it("in a wide pane the rail hugs the column, not the pane's far edge", () => {
+    expect(railLeft(1400, 768, 56)).toBe(260); // margin 316, minus the rail
+  });
+
+  it("a margin too narrow for the rail pins it at the pane's edge", () => {
+    expect(railLeft(800, 768, 56)).toBe(0);
+    expect(railLeft(880, 768, 56)).toBe(0);
+  });
+
+  it("left + rail + inset always reaches the column's left edge plus the inset", () => {
+    for (const pane of [600, 800, 840, 880, 1000, 1400]) {
+      const m = (Math.max(pane, 600) - 600) / 2;
+      expect(railLeft(Math.max(pane, 600), 600, 56) + 56).toBe(m + railInset(Math.max(pane, 600), 600, 56, true));
+    }
   });
 });

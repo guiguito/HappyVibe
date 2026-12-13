@@ -14,9 +14,10 @@ export function toQuote(text: string): string {
 
 /** The text worth quoting, or null: a selection counts only when BOTH ends are
  *  inside the transcript (one that runs into the composer or sidebar is not a
- *  quote of the conversation) and it holds more than whitespace. */
+ *  quote of the conversation) and it holds more than whitespace. Returned as selected: `toQuote` drops
+ *  the surrounding blank lines. */
 export function quotableSelection(sel: { text: string; anchorInside: boolean; focusInside: boolean }): string | null {
   if (!sel.anchorInside || !sel.focusInside) return null;
-  const t = sel.text.trim();
-  return t === "" ? null : t;
+  // Untrimmed: a code line's leading indentation is part of the quote.
+  return sel.text.trim() === "" ? null : sel.text;
 }

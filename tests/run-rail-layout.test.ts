@@ -60,6 +60,9 @@ describe("the overlay's geometry is the one that was specced", () => {
   it("the narrow-pane inset pads both the column and the promoted header", () => {
     expect(transcript).toContain("railInset(");
     expect(transcript.match(/style=\{insetStyle\}/g)?.length).toBe(2);
+    // The inset rides on top of px-6, and the slot hugs the centred column.
+    expect(transcript).toContain("paddingLeft: GUTTER + railGeom.inset");
+    expect(transcript).toContain("style={{ marginLeft: railGeom.left }}");
   });
 
   it("the overlay opens to the right of its circle, top-aligned", () => {

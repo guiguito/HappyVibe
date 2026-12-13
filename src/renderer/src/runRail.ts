@@ -145,11 +145,18 @@ export function promotedKeys(avatars: RunAvatar[]): string[] {
 }
 
 /**
- * Round 31 (2026-12-13): px of left padding the chat column needs so a circle
- * in the left rail never covers text. A pane whose margin beside the centred
- * column already fits the rail needs none, and an idle chat reserves nothing.
+ * Round 31 (2026-12-13): px the chat column shifts right so a circle in the rail
+ * never covers text. The rail sits right beside the centred column, in the margin
+ * m = (pane − column) / 2; the column moves by whatever the margin lacks —
+ * continuously, so nothing jumps as the pane narrows — and an idle chat reserves
+ * nothing.
  */
 export function railInset(paneWidth: number, columnWidth: number, railWidth: number, hasRuns: boolean): number {
-  if (!hasRuns || (paneWidth - columnWidth) / 2 >= railWidth) return 0;
-  return railWidth;
+  if (!hasRuns) return 0;
+  return Math.max(0, railWidth - (paneWidth - columnWidth) / 2);
+}
+
+/** Round 31: the rail's left offset in the pane, so it hugs the column rather than the pane's far edge. */
+export function railLeft(paneWidth: number, columnWidth: number, railWidth: number): number {
+  return Math.max(0, (paneWidth - columnWidth) / 2 - railWidth);
 }

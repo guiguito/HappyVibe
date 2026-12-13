@@ -80,14 +80,13 @@ On a message:
 - Hover over a message for its buttons: **Copy message** on yours, **Copy answer** on the agent's. Code blocks get their own **Copy code**.
 - On your own messages, the rewind icon takes the session back to that point. It's hidden while the agent is working. See [Changed your mind? Rewind](/docs/first-session/#changed-your-mind-rewind).
 - On your own messages, the fork icon opens a new session with everything before that message. See [Fork from a message](#fork-from-a-message).
-- Select any text in the conversation and click **Add to message** to quote it in your message. The quote lands on its own lines, ready for you to add your reply below it.
 - A very long message is folded. **Show more** and **Show less** open and close it. A message sent from a [prompt](/docs/prompts/) shows what you typed, with **Show the expanded prompt** for the full text the agent got.
 
 On a tool card:
 
 - Cards start folded, on one line. An edit shows how much it changed, like a git client does: a green `+12` for lines added and a red `−3` for lines removed. A new file shows `+40`. Click the title to see the diff. Other tools open their details.
 - **⋯** ("Show details", "Hide details") shows exactly what the tool was given and what it returned.
-- A command's output isn't shown on the card. Click the title or **⋯** to see it. A web result shows its size next to the title, like "41,203 chars total, showing 0–16,000". A screenshot, a saved memory and a button to open a session stay on the card. A failed call shows its error on one line; click it to see the full error.
+- Click the title or **⋯** to see a command's output. A web result shows its size next to the title, like "41,203 chars total, showing 0–16,000" for a page or "3 results" for a search. A screenshot, a saved memory and a button to open a session stay on the card. A failed call shows its error on one line; click it to see the full error.
 - A file path on the card opens the file in a tab ("Open … in the editor"). Hover over it for **Reveal in Finder** on macOS, **Show in File Explorer** on Windows or **Show in file manager** on Linux, and for **Copy path** ("Copy absolute path").
 
 And around them:
@@ -102,6 +101,7 @@ And around them:
 - A long session starts at its latest messages. **Show earlier messages (…)** draws the rest.
 - After a compaction ([Context: what the agent can see](/docs/first-session/#context-what-the-agent-can-see) says more), a note says "Earlier messages were compacted into a summary" and why. **Load earlier messages** brings them back into view, marked "earlier — not in the agent's context": you can read them, but the agent can't see them.
 - Scrolled up while the agent writes? The conversation stops following it. **Jump to latest** takes you back down.
+- Select any text in the conversation and an **Add to message** button appears. Click it to quote the text in your message: the quote lands on its own lines, with room below it for your reply.
 - If the connection drops or the provider is busy, the session usually pauses and keeps trying. One line says why and when the next try is, for example "Paused · connection lost · next try in 15s". **Stop** still works. Once a try gets through, the agent picks up where it stopped (a reply cut off halfway starts again) and the line reads "Resumed after 2 min". If it still can't get through after about a quarter of an hour, it stops and shows the error, as below.
 - If a request fails for good, the error says what happened, and often offers **Retry** or **Restart & resend**.
 - If the agent can't take a message at all, nothing is lost: your bubble goes away, a note says why, and your words go back into the message box so you can send them again. The note is one of these:
@@ -114,7 +114,7 @@ And around them:
 
 ### Subagents and terminals at work
 
-When the agent hands a task to a subagent, or starts a command in one of its terminals, a column of circles appears at the left of the conversation. It stays in view while you scroll. If the window is narrow, the conversation moves over to make room while a circle is there. One circle is one subagent (a robot) or one terminal.
+When the agent hands a task to a subagent, or starts a command in one of its terminals, a column of circles, the run rail, appears at the left of the conversation. It stays in view while you scroll. If the window is narrow, the conversation moves over to make room while a circle is there. One circle is one subagent (a robot) or one terminal.
 
 - Hover over a circle to see its name, what it's doing and its "Elapsed time". For a subagent, you also see its tokens (the unit models read and bill text in, roughly four characters), its cost and how full its context is. A working one offers **◼ Stop**: "Stop this subagent", or for a terminal "Stop this terminal and the process in it".
 - Click a circle to open its card, to the right of the circle. Click the circle again or press **Esc** to close it. A subagent's card shows what it's doing and thinking, live, and a box to "Message *name* while it works…". When a subagent runs several children at once, each gets its own **◼** ("Stop just … — the others keep going").

@@ -32,8 +32,12 @@ paths:
   takes a circle's click); `slot="header"` draws the promoted cards at the top. The overlay and hover
   readout are `absolute left-full top-0` inside each circle's wrapper; z-20 max; no `fixed inset-0`
   click-catcher (dismiss = toggle the same avatar + Escape); the readout has NO gap (`pl-1` inside the
-  hover target), or its STOP is unreachable. Narrow panes: `railInset` pads the column and header.
-  Avatar hue is an inline `style`.
+  hover target), or its STOP is unreachable. The slot hugs the centred column (`marginLeft = railLeft`);
+  a margin narrower than the rail pads the column and header by `railInset` = what it lacks, on top of
+  px-6 (text stays 24px clear of a circle, no jump at the threshold). `--hv-pane-w` is measured from the
+  rail's left edge, so the opened card can't spill out. Geometry is measured from callback-ref
+  ResizeObservers (box, slot, column) and skipped at `clientWidth` 0 (a hidden tab). Avatar hue is an
+  inline `style`.
 - A card the rail opens is ALREADY EXPANDED, with ✕ instead of a chevron: `DelegationRunCard` has
   `const open = true`; the terminal card mounts `LiveTerminal` unconditionally; header titles are
   inert `<span>`s. ✕ calls `onClose` (back to the circle) — NOT a stop. A promoted
@@ -43,12 +47,16 @@ paths:
 
 ## Transcript
 - The follow is decided by `followAfter`: cleared only by user intent (`isUnfollowIntent`: wheel up not
-  taken by a card's own scroller, ArrowUp/PageUp/Home on the body or inside the scroller outside an
-  editable target — heard on `window` —, a pointerdown in the right-edge scrollbar zone, overlay
-  scrollbars have no layout width), re-latched only by a scroll that moved DOWN to near the bottom,
-  and while on, a ResizeObserver (callback ref — the column mounts late) keeps the bottom in view.
-  `onScroll` never clears it: the browser fires scroll events nobody made (anchoring when the 50-item
-  tail drops an item), and anchoring stays ON so a scrolled-up reader's text doesn't jump.
+  taken by a card's own scroller; ArrowUp/PageUp/Home inside the scroller, or on the body for the
+  transcript last pressed in (`lastPointerBox` — every chat tab stays mounted), outside an editable
+  target and never in a hidden tab — heard on `window`; a pointerdown in the right-edge scrollbar zone,
+  overlay scrollbars have no layout width; a scroll that moved UP while a primary/touch pointer is held
+  in the box — drag-select autoscroll, touch pan; a search jump), re-latched only by a scroll that moved
+  DOWN to near the bottom. While on, a ResizeObserver (callback ref — the column mounts late) keeps the
+  bottom in view, except growth within `USER_GROWTH_MS` of a pointerdown in the column (`shouldPin`: a
+  card the user clicked open). A bare scroll never clears it: the browser fires scroll events nobody
+  made (anchoring when the 50-item tail drops an item), and anchoring stays ON so a scrolled-up reader's
+  text doesn't jump.
 - Scroll-to-bottom on open fires on the first NON-EMPTY render (a `landed` ref) and on the composer's
   `scrollNonce` — never a mount effect (restore is async), and never by widening the stream's
   `isNearBottom` guard.

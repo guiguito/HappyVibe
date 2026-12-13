@@ -23,7 +23,8 @@ describe("quotableSelection", () => {
     expect(quotableSelection({ text: "x", anchorInside: true, focusInside: false })).toBeNull();
     expect(quotableSelection({ text: "x", anchorInside: false, focusInside: true })).toBeNull();
   });
-  it("returns the trimmed text otherwise", () => {
-    expect(quotableSelection({ text: "  hi there \n", ...inside })).toBe("hi there");
+  it("returns the text as selected otherwise — first-line indentation included (toQuote drops blank lines)", () => {
+    expect(quotableSelection({ text: "  if (x) {\n    y();\n", ...inside })).toBe("  if (x) {\n    y();\n");
+    expect(toQuote("  if (x) {\n    y();\n")).toBe(">   if (x) {\n>     y();");
   });
 });
