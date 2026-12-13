@@ -48,6 +48,8 @@ paths:
   (`TabStrip.tsx` `NewTabButton`, `tests/tabstrip-menu.test.ts`). Other menus use a `fixed inset-0`
   click-catcher, which closes on click and is immune. A synthetic `.click()` never reproduces this —
   test with real CDP input.
+- The transcript's "Add to message" bubble is the same case: a selection is lost on click, so it acts
+  on `onMouseDown` + `preventDefault()`. It is a small `absolute z-20` box at the selection's last rect.
 
 ## Controls
 - Back controls: `BackButton` (icon-only chevron, label = tooltip + aria-label; BrowserTab's toolbar

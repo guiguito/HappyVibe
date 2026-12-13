@@ -270,7 +270,7 @@ export function ChatView({
    * chat"). Appended on NONCE change, so sending the same selection twice still
    * lands — the same mechanism the rewind-to-composer path uses.
    */
-  composerInsert?: { text: string; nonce: number; docs?: string[] };
+  composerInsert?: { text: string; nonce: number; docs?: string[]; block?: boolean };
   /**
    * This pane is on screen. Every ChatView stays MOUNTED (streaming, and a live
    * dictation, must survive switching tabs), so a component cannot infer this
@@ -367,12 +367,12 @@ export function ChatView({
   // "Send to chat". Reads the live caret off the textarea, then restores it
   // after React commits — otherwise the caret jumps to the end and the next
   // keystroke lands in the wrong place.
-  const insertText = useCallback((text: string) => {
+  const insertText = useCallback((text: string, block?: boolean) => {
     const el = taRef.current;
     setInput((prev) => {
       const start = el?.selectionStart ?? prev.length;
       const end = el?.selectionEnd ?? start;
-      const r = insertAtComposer(prev, text, start, end);
+      const r = insertAtComposer(prev, text, start, end, { block });
       nextCaret.current = r.caret;
       return r.value;
     });
@@ -412,7 +412,7 @@ export function ChatView({
     if (!n || n === lastInsert.current) return;
     lastInsert.current = n;
     noteInsertApplied(sessionId, n);
-    insertText(composerInsert!.text);
+    insertText(composerInsert!.text, composerInsert!.block);
     // §17 round 28: a fork's documents, re-attached by path exactly as Rewind does.
     if (composerInsert!.docs?.length) void attachDocumentPaths(composerInsert!.docs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1575,6 +1575,7 @@ export function ChatView({
           onOpenFile={onOpenFile}
           onRewind={onRewind && !busy ? openRewind : undefined}
           onFork={onFork ? openFork : undefined}
+          onQuote={(q) => insertText(q, true)}
           onLoadEarlier={onLoadEarlier}
           forkOrigin={forkOrigin}
           sessionLink={sessionLink}

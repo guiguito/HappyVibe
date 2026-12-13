@@ -17,6 +17,7 @@ import { toolLabel } from "../toolLabel";
 import { FORK_MARKER_PREFIX, STARTED_MARKER_PREFIX, forkMarkerCopy, startedMarkerCopy } from "../fork";
 import { GoTo } from "./GoTo";
 import { railInset } from "../runRail";
+import { quotableSelection, toQuote } from "../quoteSelection";
 import type { View } from "./Sidebar";
 
 // Feedback round 3 #4: user messages longer than this render collapsed with a
@@ -700,6 +701,7 @@ export function Transcript({
   onOpenFile,
   onRewind,
   onFork,
+  onQuote,
   searchQuery,
   searchActiveIndex,
   onSearchTotal,
@@ -740,6 +742,8 @@ export function Transcript({
   onRewind?: (it: TranscriptItem) => void;
   /** §17 round 28: fork from a user message into a new session. */
   onFork?: (it: TranscriptItem) => void;
+  /** Round 31: the "Add to message" bubble over a selection — receives the Markdown quote. */
+  onQuote?: (quote: string) => void;
   /** Round 4 #1: in-conversation search — highlight matches (not filter). */
   searchQuery?: string;
   searchActiveIndex?: number;
@@ -872,6 +876,47 @@ export function Transcript({
   }, [hasRail]);
   const insetStyle = railGeom.inset ? { paddingLeft: railGeom.inset } : undefined;
 
+  // Round 31: a selection inside the transcript offers "Add to message". Shown on
+  // mouseup (not mid-drag, when it would sit under the pointer); selectionchange,
+  // Escape and a scroll only dismiss it.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [quote, setQuote] = useState<{ text: string; left: number; top: number } | null>(null);
+  const readSelection = (): string | null => {
+    const sel = window.getSelection();
+    const box = scrollRef.current;
+    if (!sel || !box || sel.rangeCount === 0 || sel.isCollapsed) return null;
+    return quotableSelection({
+      text: sel.toString(),
+      anchorInside: !!sel.anchorNode && box.contains(sel.anchorNode),
+      focusInside: !!sel.focusNode && box.contains(sel.focusNode),
+    });
+  };
+  const showQuote = (): void => {
+    const text = readSelection();
+    const wrap = wrapRef.current;
+    if (!onQuote || !text || !wrap) return setQuote(null);
+    const range = window.getSelection()!.getRangeAt(0);
+    const rects = range.getClientRects();
+    const r = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect();
+    const w = wrap.getBoundingClientRect();
+    setQuote({ text, left: Math.max(0, Math.min(r.right - w.left, w.width - 140)), top: r.bottom - w.top + 6 });
+  };
+  useEffect(() => {
+    const hide = (): void => { if (!readSelection()) setQuote(null); };
+    const onEsc = (e: KeyboardEvent): void => { if (e.key === "Escape") setQuote(null); };
+    document.addEventListener("selectionchange", hide);
+    window.addEventListener("keydown", onEsc);
+    const box = scrollRef.current;
+    const onBoxScroll = (): void => setQuote(null);
+    box?.addEventListener("scroll", onBoxScroll, { passive: true });
+    return () => {
+      document.removeEventListener("selectionchange", hide);
+      window.removeEventListener("keydown", onEsc);
+      box?.removeEventListener("scroll", onBoxScroll);
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- readSelection reads refs only
+  }, []);
+
   // Keys: Chromium scrolls the transcript on PageUp/↑ while focus stays on the
   // body, so listen on window — body or inside the box counts, a composer never.
   useEffect(() => {
@@ -986,11 +1031,11 @@ export function Transcript({
     // Jump-to-latest button is `absolute` and positions against the nearest
     // POSITIONED ancestor. `flex-1 min-h-0` moves up here so the parent's
     // sizing is unchanged; the scroll box keeps its own `flex-1` inside it.
-    <div className="flex-1 min-h-0 relative flex flex-col">
+    <div ref={wrapRef} className="flex-1 min-h-0 relative flex flex-col">
       {/* Scroll anchoring stays ON: with only user input able to stop the follow a phantom
           scroll is harmless, and anchoring is what keeps a scrolled-up reader's text still. */}
       <div
-        ref={scrollRef} onScroll={onScroll}
+        ref={scrollRef} onScroll={onScroll} onMouseUp={showQuote}
         onWheel={(e) => {
           const box = scrollRef.current;
           // A card's own scroller that can still go up takes this wheel; the transcript doesn't move.
@@ -1098,6 +1143,22 @@ export function Transcript({
           browserCoverage judges an `absolute` candidate by its RECTANGLE, and a
           full-width strip is what blanked a browser pane in round 11. z-20 is
           the readout layer; dialogs own 100 (tests/modal-layer.test.ts). */}
+      {quote && (
+        // Small `absolute` box (browserCoverage judges by rectangle). Acts on
+        // mousedown: a click would collapse the selection before it fires.
+        <button
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            onQuote?.(toQuote(quote.text));
+            setQuote(null);
+          }}
+          style={{ left: quote.left, top: quote.top }}
+          className="absolute z-20 rounded-full border-2 border-ink/80 bg-card px-3 py-1 text-xs font-bold shadow-sticker hover:bg-paper-deep cursor-pointer"
+        >
+          Add to message
+        </button>
+      )}
       {!following && (
         <button
           type="button"

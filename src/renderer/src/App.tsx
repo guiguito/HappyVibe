@@ -639,7 +639,7 @@ export default function App(): React.JSX.Element {
    * ChatView appends on nonce change. Same shape as the rewind-to-composer path;
    * no store and no event bus, matching how every other prop reaches ChatView.
    */
-  const [composerInsert, setComposerInsert] = useState<{ sid: string; text: string; nonce: number; docs?: string[] } | null>(null);
+  const [composerInsert, setComposerInsert] = useState<{ sid: string; text: string; nonce: number; docs?: string[]; block?: boolean } | null>(null);
   // Set when the user grants a permission; the next matching
   // tool_execution_start in that session adopts it so the outcome shows on the card.
   const pendingApproval = useRef<Record<string, { tool: string; choice: "Allow" | "Allow for session" } | null>>({});
@@ -4411,7 +4411,7 @@ export default function App(): React.JSX.Element {
                     // open there is nowhere to send, so the button is not offered.
                     selectedId
                       ? (text) => {
-                          setComposerInsert((prev) => ({ sid: selectedId, text, nonce: (prev?.nonce ?? 0) + 1 }));
+                          setComposerInsert((prev) => ({ sid: selectedId, text, block: true, nonce: (prev?.nonce ?? 0) + 1 }));
                           setView("chat");
                         }
                       : undefined

@@ -80,6 +80,7 @@ On a message:
 - Hover over a message for its buttons: **Copy message** on yours, **Copy answer** on the agent's. Code blocks get their own **Copy code**.
 - On your own messages, the rewind icon takes the session back to that point. It's hidden while the agent is working. See [Changed your mind? Rewind](/docs/first-session/#changed-your-mind-rewind).
 - On your own messages, the fork icon opens a new session with everything before that message. See [Fork from a message](#fork-from-a-message).
+- Select any text in the conversation and click **Add to message** to quote it in your message. The quote lands on its own lines, ready for you to add your reply below it.
 - A very long message is folded. **Show more** and **Show less** open and close it. A message sent from a [prompt](/docs/prompts/) shows what you typed, with **Show the expanded prompt** for the full text the agent got.
 
 On a tool card:
