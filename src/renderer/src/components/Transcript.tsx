@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { docUrl, ERROR_GUIDE_LABEL } from "../docsLinks";
@@ -609,16 +609,42 @@ export function isNearBottom(
   return el.scrollHeight - el.scrollTop - el.clientHeight <= slack;
 }
 
+/** Overlay scrollbars take no layout width, so the strip is measured inward from the right edge. */
+const SCROLLBAR_ZONE = 16;
+export function isScrollbarHit(offsetX: number, clientWidth: number): boolean {
+  return offsetX >= clientWidth - SCROLLBAR_ZONE;
+}
+
 /** Round 31: the only signals that stop the follow — real user input, never a scroll event. */
 export function isUnfollowIntent(e: {
   type: string;
   deltaY?: number;
+  ctrlKey?: boolean;
+  /** wheel: a card's own scroller between the target and the transcript can still scroll up. */
+  nestedScrollsUp?: boolean;
   key?: string;
   targetIsEditable?: boolean;
+  /** pointerdown: on the scroll box's scrollbar strip, not its content or margin. */
+  onScrollbar?: boolean;
 }): boolean {
-  if (e.type === "wheel") return (e.deltaY ?? 0) < 0;
+  if (e.type === "wheel") return (e.deltaY ?? 0) < 0 && !e.ctrlKey && !e.nestedScrollsUp;
   if (e.type === "keydown") return !e.targetIsEditable && (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "Home");
-  return e.type === "pointerdown";
+  if (e.type === "pointerdown") return !!e.onScrollbar;
+  return false;
+}
+
+/**
+ * Round 31 — the whole follow decision. Intent clears it; a scroll event may only
+ * re-latch, and only when it moved DOWN to near the bottom (anchoring phantoms and
+ * wheel-ups move up); growth ("resize") never changes it.
+ */
+export function followAfter(
+  follow: boolean,
+  e: Parameters<typeof isUnfollowIntent>[0] & { movedDown?: boolean; nearBottom?: boolean },
+): boolean {
+  if (isUnfollowIntent(e)) return false;
+  if (e.type === "scroll" && e.movedDown && e.nearBottom) return true;
+  return follow;
 }
 
 /**
@@ -774,11 +800,14 @@ export function Transcript({
 
   // Re-latch only. A scroll event may be the browser's (anchoring), so it can
   // never stop the follow — the wheel / key / scrollbar handlers below do that.
+  const lastTop = useRef(0);
   const onScroll = (): void => {
     const box = scrollRef.current;
-    if (box && isNearBottom(box)) setFollow(true);
+    if (!box) return;
+    const movedDown = box.scrollTop > lastTop.current;
+    lastTop.current = box.scrollTop;
+    setFollow(followAfter(follow.current, { type: "scroll", movedDown, nearBottom: isNearBottom(box) }));
   };
-  const stopFollow = (): void => setFollow(false);
 
   useEffect(() => {
     if (!follow.current) return;
@@ -791,16 +820,30 @@ export function Transcript({
   }, [items, busy, streaming, thinking]);
 
   // Growth the items effect cannot see (images loading, a card expanding, code
-  // highlighting) still keeps the bottom in view while following.
-  const column = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = column.current;
+  // highlighting) still keeps the bottom in view while following. A callback ref:
+  // the column is absent in an empty session and mounts later.
+  const ro = useRef<ResizeObserver | null>(null);
+  const column = useCallback((el: HTMLDivElement | null) => {
+    ro.current?.disconnect();
+    ro.current = null;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    ro.current = new ResizeObserver(() => {
       if (follow.current) bottom.current?.scrollIntoView({ block: "end" });
     });
-    ro.observe(el);
-    return () => ro.disconnect();
+    ro.current.observe(el);
+  }, []);
+
+  // Keys: Chromium scrolls the transcript on PageUp/↑ while focus stays on the
+  // body, so listen on window — body or inside the box counts, a composer never.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const t = e.target as HTMLElement;
+      if (t !== document.body && !scrollRef.current?.contains(t)) return;
+      const targetIsEditable = t.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName);
+      setFollow(followAfter(follow.current, { type: "keydown", key: e.key, targetIsEditable }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   // Round 15: land at the bottom when a session's history first arrives.
@@ -909,16 +952,19 @@ export function Transcript({
           scroll is harmless, and anchoring is what keeps a scrolled-up reader's text still. */}
       <div
         ref={scrollRef} onScroll={onScroll}
-        onWheel={(e) => { if (isUnfollowIntent({ type: "wheel", deltaY: e.deltaY })) stopFollow(); }}
-        onKeyDown={(e) => {
-          const t = e.target as HTMLElement;
-          const targetIsEditable = t.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName);
-          if (isUnfollowIntent({ type: "keydown", key: e.key, targetIsEditable })) stopFollow();
+        onWheel={(e) => {
+          const box = scrollRef.current;
+          // A card's own scroller that can still go up takes this wheel; the transcript doesn't move.
+          let nestedScrollsUp = false;
+          for (let n = e.target as HTMLElement | null; n && n !== box; n = n.parentElement) {
+            if (n.scrollHeight > n.clientHeight && n.scrollTop > 0) { nestedScrollsUp = true; break; }
+          }
+          setFollow(followAfter(follow.current, { type: "wheel", deltaY: e.deltaY, ctrlKey: e.ctrlKey, nestedScrollsUp }));
         }}
         onPointerDown={(e) => {
-          // Only the scrollbar strip: the box itself, right of its content width.
           const box = scrollRef.current;
-          if (box && e.target === box && e.nativeEvent.offsetX >= box.clientWidth) stopFollow();
+          const onScrollbar = !!box && e.target === box && isScrollbarHit(e.nativeEvent.offsetX, box.clientWidth);
+          setFollow(followAfter(follow.current, { type: "pointerdown", onScrollbar }));
         }}
         className="flex-1 overflow-y-auto"
       >

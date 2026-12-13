@@ -38,11 +38,13 @@ paths:
   `tests/run-rail-layout.test.ts`.
 
 ## Transcript
-- The follow is cleared only by user intent (`isUnfollowIntent`: wheel up, ArrowUp/PageUp/Home outside an
-  editable target, the scrollbar strip), re-latched by any near-bottom scroll, and while on, a
-  ResizeObserver keeps the bottom in view. `onScroll` never clears it: the browser fires scroll events
-  nobody made (anchoring when the 50-item tail drops an item), and anchoring stays ON so a scrolled-up
-  reader's text doesn't jump.
+- The follow is decided by `followAfter`: cleared only by user intent (`isUnfollowIntent`: wheel up not
+  taken by a card's own scroller, ArrowUp/PageUp/Home on the body or inside the scroller outside an
+  editable target — heard on `window` —, a pointerdown in the right-edge scrollbar zone, overlay
+  scrollbars have no layout width), re-latched only by a scroll that moved DOWN to near the bottom,
+  and while on, a ResizeObserver (callback ref — the column mounts late) keeps the bottom in view.
+  `onScroll` never clears it: the browser fires scroll events nobody made (anchoring when the 50-item
+  tail drops an item), and anchoring stays ON so a scrolled-up reader's text doesn't jump.
 - Scroll-to-bottom on open fires on the first NON-EMPTY render (a `landed` ref) and on the composer's
   `scrollNonce` — never a mount effect (restore is async), and never by widening the stream's
   `isNearBottom` guard.
