@@ -38,9 +38,14 @@ paths:
   `tests/run-rail-layout.test.ts`.
 
 ## Transcript
+- The follow is cleared only by user intent (`isUnfollowIntent`: wheel up, ArrowUp/PageUp/Home outside an
+  editable target, the scrollbar strip), re-latched by any near-bottom scroll, and while on, a
+  ResizeObserver keeps the bottom in view. `onScroll` never clears it: the browser fires scroll events
+  nobody made (anchoring when the 50-item tail drops an item), and anchoring stays ON so a scrolled-up
+  reader's text doesn't jump.
 - Scroll-to-bottom on open fires on the first NON-EMPTY render (a `landed` ref) and on the composer's
   `scrollNonce` — never a mount effect (restore is async), and never by widening the stream's
-  `isNearBottom` guard (that guard lets the user read back mid-response).
+  `isNearBottom` guard.
 - A turn's duration runs to the last STAMPED item (tool cards carry the result's `ts`), computed live
   (`App.stampTurnEnd`) and on restore (`restore.ts stampTurnDurations`). `tests/restore.test.ts`.
 - ToolCard's visual mapping is exported data (`STATUS_MARK`, `BADGE_MARKS`) so tests can pin it.

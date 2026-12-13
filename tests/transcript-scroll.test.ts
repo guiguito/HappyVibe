@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
-import { isNearBottom } from "../src/renderer/src/components/Transcript";
+import { isNearBottom, isUnfollowIntent } from "../src/renderer/src/components/Transcript";
 
 const el = (
   scrollTop: number,
@@ -128,5 +128,50 @@ describe("jump to latest", () => {
 
   test("the scroll container keeps its own handler after the wrapper lands", () => {
     expect(src).toContain("ref={scrollRef} onScroll={onScroll}");
+  });
+});
+
+/**
+ * Round 31 — only the USER stops the follow. A scroll event can come from the
+ * browser (scroll anchoring when the 50-item tail drops an item), so it may only
+ * re-latch; wheel / keys / the scrollbar are the intent signals.
+ */
+describe("isUnfollowIntent", () => {
+  test("wheel up stops the follow, wheel down does not", () => {
+    expect(isUnfollowIntent({ type: "wheel", deltaY: -40 })).toBe(true);
+    expect(isUnfollowIntent({ type: "wheel", deltaY: 40 })).toBe(false);
+  });
+  test("reading-back keys stop it, unless typed in an editable target", () => {
+    for (const key of ["ArrowUp", "PageUp", "Home"]) {
+      expect(isUnfollowIntent({ type: "keydown", key })).toBe(true);
+      expect(isUnfollowIntent({ type: "keydown", key, targetIsEditable: true })).toBe(false);
+    }
+    expect(isUnfollowIntent({ type: "keydown", key: "a" })).toBe(false);
+  });
+  test("a pointerdown (scrollbar drag) stops it; a bare scroll event does not", () => {
+    expect(isUnfollowIntent({ type: "pointerdown" })).toBe(true);
+    expect(isUnfollowIntent({ type: "scroll" })).toBe(false);
+  });
+});
+
+describe("follow wiring (source scan)", () => {
+  const src = readFileSync(path.join(process.cwd(), "src/renderer/src/components/Transcript.tsx"), "utf8");
+  const onScroll = src.slice(src.indexOf("const onScroll"), src.indexOf("const stopFollow"));
+  test("onScroll never clears the follow, it only re-latches", () => {
+    expect(onScroll).not.toContain("setFollow(false)");
+    expect(onScroll).toMatch(/isNearBottom\(box\)\) setFollow\(true\)/);
+  });
+  test("a ResizeObserver keeps the bottom in view only while following", () => {
+    expect(src).toContain("new ResizeObserver");
+    expect(src).toMatch(/new ResizeObserver\([\s\S]{0,200}follow\.current[\s\S]{0,120}scrollIntoView/);
+  });
+  test("intent handlers sit on the scroll box; scrollbar pointerdown only", () => {
+    expect(src).toContain("onWheel=");
+    expect(src).toContain("onKeyDown=");
+    expect(src).toContain("onPointerDown=");
+    expect(src).toContain("e.nativeEvent.offsetX >= box.clientWidth");
+  });
+  test("scroll anchoring stays on", () => {
+    expect(src).not.toContain("overflow-anchor");
   });
 });

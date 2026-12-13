@@ -609,6 +609,18 @@ export function isNearBottom(
   return el.scrollHeight - el.scrollTop - el.clientHeight <= slack;
 }
 
+/** Round 31: the only signals that stop the follow — real user input, never a scroll event. */
+export function isUnfollowIntent(e: {
+  type: string;
+  deltaY?: number;
+  key?: string;
+  targetIsEditable?: boolean;
+}): boolean {
+  if (e.type === "wheel") return (e.deltaY ?? 0) < 0;
+  if (e.type === "keydown") return !e.targetIsEditable && (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "Home");
+  return e.type === "pointerdown";
+}
+
 /**
  * Round 15 — how many trailing items a long transcript renders at rest.
  *
@@ -731,22 +743,14 @@ export function Transcript({
   const bottom = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   /**
-   * Whether to keep following the transcript. Owned by the USER, not by geometry.
+   * Whether to keep following the transcript. Only the USER clears it
+   * (`isUnfollowIntent`: wheel up, a reading-back key, the scrollbar); any
+   * near-bottom scroll re-latches it, and while it is on a ResizeObserver keeps
+   * the bottom in view as the column grows.
    *
-   * Round 11 asked "is the viewport near the bottom?" inside this effect, which
-   * runs AFTER the new content is committed. For a reader pinned at the bottom
-   * `scrollTop` has not moved while `scrollHeight` has, so the measurement equals
-   * the height of the item JUST ADDED — and any tool card taller than the slack
-   * read exactly like a deliberate scroll-up, silently ending the follow until
-   * the next send. Streaming prose never tripped it because it arrives in
-   * sub-slack increments; code cards did, constantly.
-   *
-   * A scroll EVENT cannot be fooled that way: it fires only when scrollTop
-   * changes, which appended content never does. So the flag is set from the
-   * event, and the effect just obeys it. This is not a widening of the old guard
-   * — reading back during a response still stops the follow, because that is a
-   * real scroll. It is the same intent, measured off the one signal that only
-   * the user can produce.
+   * Never from a scroll EVENT or from geometry: the browser fires scroll events
+   * nobody made (scroll anchoring when the 50-item tail drops an item), and
+   * measured after a commit the card just appended reads like a scroll-up.
    */
   const follow = useRef(true);
 
@@ -768,13 +772,13 @@ export function Transcript({
     bottom.current?.scrollIntoView({ block: "end" });
   };
 
-  // Both directions, deliberately: scrolling away stops the follow, and scrolling
-  // back to the bottom resumes it. Our own scrollIntoView also lands here and
-  // sets it true, which is harmless and keeps the two in agreement.
+  // Re-latch only. A scroll event may be the browser's (anchoring), so it can
+  // never stop the follow — the wheel / key / scrollbar handlers below do that.
   const onScroll = (): void => {
     const box = scrollRef.current;
-    if (box) setFollow(isNearBottom(box));
+    if (box && isNearBottom(box)) setFollow(true);
   };
+  const stopFollow = (): void => setFollow(false);
 
   useEffect(() => {
     if (!follow.current) return;
@@ -785,6 +789,19 @@ export function Transcript({
     // following until the block commits. Reported as "autoscroll does not work
     // anymore after a thinking block collapses".
   }, [items, busy, streaming, thinking]);
+
+  // Growth the items effect cannot see (images loading, a card expanding, code
+  // highlighting) still keeps the bottom in view while following.
+  const column = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = column.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (follow.current) bottom.current?.scrollIntoView({ block: "end" });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Round 15: land at the bottom when a session's history first arrives.
   //
@@ -888,9 +905,25 @@ export function Transcript({
     // POSITIONED ancestor. `flex-1 min-h-0` moves up here so the parent's
     // sizing is unchanged; the scroll box keeps its own `flex-1` inside it.
     <div className="flex-1 min-h-0 relative flex flex-col">
-      <div ref={scrollRef} onScroll={onScroll} className="flex-1 overflow-y-auto">
+      {/* Scroll anchoring stays ON: with only user input able to stop the follow a phantom
+          scroll is harmless, and anchoring is what keeps a scrolled-up reader's text still. */}
+      <div
+        ref={scrollRef} onScroll={onScroll}
+        onWheel={(e) => { if (isUnfollowIntent({ type: "wheel", deltaY: e.deltaY })) stopFollow(); }}
+        onKeyDown={(e) => {
+          const t = e.target as HTMLElement;
+          const targetIsEditable = t.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName);
+          if (isUnfollowIntent({ type: "keydown", key: e.key, targetIsEditable })) stopFollow();
+        }}
+        onPointerDown={(e) => {
+          // Only the scrollbar strip: the box itself, right of its content width.
+          const box = scrollRef.current;
+          if (box && e.target === box && e.nativeEvent.offsetX >= box.clientWidth) stopFollow();
+        }}
+        className="flex-1 overflow-y-auto"
+      >
         {header}
-        <div className="max-w-chat mx-auto w-full px-6 py-6 flex flex-col gap-4">
+        <div ref={column} className="max-w-chat mx-auto w-full px-6 py-6 flex flex-col gap-4">
           {/* Round 15: the held-back head of a long conversation. Same disclosure
               shape as §9's compaction boundary, and deliberately a different
               sentence: that one means "the agent cannot see this", this one only
