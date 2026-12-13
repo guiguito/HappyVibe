@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarHue, toRunAvatars, promotedKeys, RUN_STATE_RING, type RunAvatar } from "../src/renderer/src/runRail";
+import { avatarHue, toRunAvatars, promotedKeys, railInset, RUN_STATE_RING, type RunAvatar } from "../src/renderer/src/runRail";
 import type { DelegationRun } from "../src/renderer/src/agents";
 import type { TerminalRun } from "../src/renderer/src/components/TerminalRunCard";
 
@@ -154,5 +154,28 @@ describe("domKey — stable DOM identity across the async re-key (A1)", () => {
     for (const a of toRunAvatars([del(), del({ id: "r2" })], [term(), term({ terminalId: "t2" })])) {
       expect(a.domKey.length).toBeGreaterThan(0);
     }
+  });
+});
+
+/**
+ * Round 31 (2026-12-13): the rail is a column at the chat's left. A wide pane
+ * has a margin beside the centred column for it, and nothing moves; a narrow
+ * one shifts the column right by the rail's width, and only while a run exists.
+ */
+describe("railInset", () => {
+  it("a wide pane keeps the rail in the margin: no inset", () => {
+    expect(railInset(1400, 768, 56, true)).toBe(0);
+  });
+
+  it("a narrow pane shifts the column by the rail's width", () => {
+    expect(railInset(800, 768, 56, true)).toBe(56);
+  });
+
+  it("an idle chat reserves nothing", () => {
+    expect(railInset(800, 768, 56, false)).toBe(0);
+  });
+
+  it("a margin exactly the rail's width is enough", () => {
+    expect(railInset(880, 768, 56, true)).toBe(0);
   });
 });

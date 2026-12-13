@@ -504,6 +504,18 @@ export function ChatView({
       setSteerNotice(r.ok ? `Sent to ${agent}` : `Could not send to ${agent}: ${r.error}`),
     ).catch(() => setSteerNotice(`Could not send to ${agent}`));
   };
+  /** The run rail draws in two Transcript slots from the same props. */
+  const runRailProps = {
+    runs: delegations,
+    terminalRuns,
+    terminalSettings,
+    items,
+    onStopRun,
+    onStopChild,
+    onSteerRun: sessionId ? steer : undefined,
+    onStopTerminal,
+    onOpenTerminalAsTab,
+  };
   const pickRunMention = (r: { runId: string; agent: string }): void => {
     const el = taRef.current;
     if (!el || !mention) return;
@@ -1542,26 +1554,17 @@ export function ChatView({
           promptWaiting={promptWaiting}
           scrollNonce={scrollNonce}
           collapseNonce={collapseNonce}
+          // §12/§26: ONE rail for both families. Round 31 splits where it draws:
+          // runs needing attention take space at the top of the chat (`header`),
+          // every other run is a circle in the column at its left (`rail`).
           header={
             delegations.length > 0 || terminalRuns.length > 0 ? (
-              // §12/§26 (2026-08-30): ONE rail for both families, replacing the
-              // two sibling stacks that used to share this container. `relative`
-              // is load-bearing — the rail's expanded overlay is `absolute` and
-              // positions against the nearest positioned ancestor, which is this
-              // container or nothing.
-              <div className="sticky top-0 z-20 px-6 relative max-w-chat mx-auto w-full">
-                <RunRail
-                  runs={delegations}
-                  terminalRuns={terminalRuns}
-                  terminalSettings={terminalSettings}
-                  items={items}
-                  onStopRun={onStopRun}
-                  onStopChild={onStopChild}
-                  onSteerRun={sessionId ? steer : undefined}
-                  onStopTerminal={onStopTerminal}
-                  onOpenTerminalAsTab={onOpenTerminalAsTab}
-                />
-              </div>
+              <RunRail slot="header" {...runRailProps} />
+            ) : undefined
+          }
+          rail={
+            delegations.length > 0 || terminalRuns.length > 0 ? (
+              <RunRail slot="rail" {...runRailProps} />
             ) : undefined
           }
           onRetry={onRetry}
@@ -2163,10 +2166,11 @@ function StopIcon(): React.JSX.Element {
 const OUTCOME_LINGER_MS = 1100;
 
 /** The overlay's own marker, so the layout test can find it by name. */
-const RUN_RAIL_OVERLAY = "absolute left-0 top-full mt-2 w-full max-w-2xl";
+const RUN_RAIL_OVERLAY = "absolute left-full top-0 ml-2 w-[min(42rem,calc(var(--hv-pane-w)-5rem))]";
 
 /**
- * §12 / §26 (2026-08-30): both run families as one row of circles.
+ * §12 / §26 (2026-08-30): both run families as one rail of circles — since
+ * round 31 (2026-12-13) a column at the chat's left, pinned as it scrolls.
  *
  * Supersedes V2.C1's stacked delegation section and §26's capped terminal
  * stack. A card was the resting state of something that is mostly BACKGROUND
@@ -2175,9 +2179,9 @@ const RUN_RAIL_OVERLAY = "absolute left-0 top-full mt-2 w-full max-w-2xl";
  * circle is the resting state now; the card is what a click opens, unchanged.
  *
  * Three things are load-bearing and each has a comment where it lives: the
- * overlay is `absolute` inside the sticky container (so it paints OVER the
- * transcript instead of pushing it, which is what "overlay" was asked for) and
- * therefore needs `relative` on that container; dismissal is toggle-only, never
+ * overlay is `absolute` beside its circle inside the sticky column (so it paints
+ * OVER the transcript instead of pushing it, which is what "overlay" was asked
+ * for); dismissal is toggle-only, never
  * a `fixed inset-0` catcher, because browserCoverage.ts would read that as
  * covering every browser pane; and a run needing attention is PROMOTED to a
  * full card rather than waiting behind a click.
@@ -2191,6 +2195,7 @@ const RUN_RAIL_OVERLAY = "absolute left-0 top-full mt-2 w-full max-w-2xl";
 const BORN_HERE_MS = 2_000;
 
 function RunRail({
+  slot,
   runs,
   terminalRuns,
   terminalSettings,
@@ -2201,6 +2206,8 @@ function RunRail({
   onStopTerminal,
   onOpenTerminalAsTab,
 }: {
+  /** Round 31: `header` draws the promoted cards, `rail` the column of circles. */
+  slot: "header" | "rail";
   runs: DelegationRun[];
   terminalRuns: TerminalRun[];
   terminalSettings?: HvTerminalSettings | null;
@@ -2258,29 +2265,12 @@ function RunRail({
   if (open) lastOpen.current = open;
   const shownOpen = open ?? lastOpen.current;
 
-  /**
-   * The point the overlay grows from: the centre of the circle that opened it,
-   * in the overlay's own coordinates. Measured rather than guessed, because the
-   * row wraps and the circle can be anywhere along it.
-   */
-  const originFor = (key: string): string => {
-    const row = rowRef.current;
-    const avatar = avatars.find((a) => a.key === key);
-    const circle = row && avatar
-      ? row.querySelector<HTMLElement>(`[data-hv-run-avatar="${CSS.escape(avatar.domKey)}"]`)
-      : null;
-    const host = row?.parentElement;
-    if (!circle || !host) return "top left";
-    const c = circle.getBoundingClientRect();
-    const h = host.getBoundingClientRect();
-    return `${Math.round(c.left - h.left + c.width / 2)}px ${Math.round(c.top - h.top + c.height / 2)}px`;
-  };
   const prevRects = useRef<Map<string, DOMRect>>(new Map());
   const domKeys = avatars.map((a) => a.domKey).join("|");
 
   /**
    * `useLayoutEffect`, not `useEffect`: the rects have to be read after React
-   * has committed the new row and before the browser paints it, or the FLIP
+   * has committed the new column and before the browser paints it, or the FLIP
    * measures positions the user has already seen.
    */
   useLayoutEffect(() => {
@@ -2386,12 +2376,13 @@ function RunRail({
     );
   };
 
-  return (
-    <div className="w-full flex flex-col">
-      {/* Attention takes SPACE, not a click. */}
-      {avatars
-        .filter((a) => promoted.has(a.key))
-        .map((a) => (
+  if (slot === "header") {
+    const shown = avatars.filter((a) => promoted.has(a.key));
+    if (shown.length === 0) return null;
+    return (
+      <div className="w-full flex flex-col">
+        {/* Attention takes SPACE, not a click. */}
+        {shown.map((a) => (
           // A3: attention takes SPACE, so it unfolds rather than fading in —
           // a card appearing at full height shoves the conversation. There is
           // no exit and no `data-leaving`: this state is deliberately not
@@ -2403,118 +2394,128 @@ function RunRail({
             <div className="min-h-0 overflow-hidden">{cardFor(a.key, false)}</div>
           </div>
         ))}
-      <div ref={rowRef} className="pt-3 flex items-center gap-2 flex-wrap">
-        {avatars
-          .filter((a) => !promoted.has(a.key))
-          .map((a) => (
-            <div
-              // A1: the DOM key, not the map key — see runRail.ts's `domKey`.
-              key={a.domKey}
-              className="relative"
-              onMouseEnter={() => setHover(a.key)}
-              onMouseLeave={() => setHover((h) => (h === a.key ? null : h))}
-            >
-              <button
-                type="button"
-                // A1: where a flying ghost lands, and how a GUI pass counts the
-                // circles. An id is never parsed out of text.
-                data-hv-run-avatar={a.domKey}
-                // B6: the MAP key as well, so a caller holding a terminal id
-                // (or a run id) can find this circle without re-deriving
-                // `domKey`. Two places computing one identity is what silently
-                // killed the open-as-tab flight the moment the tool-call join
-                // shipped — the derivation now lives only in runRail.ts.
-                data-hv-run-key={a.key}
-                onClick={() => {
-                  if (open !== a.key) trackUi("panel_opened", { panel: "run_card" });
-                  setOpen((o) => (o === a.key ? null : a.key));
-                }}
-                aria-expanded={open === a.key}
-                aria-label={`${a.name}${a.caption ? ` — ${a.caption}` : ""} (${a.state})`}
-                // The hue is INLINE, not a class: Tailwind's scanner never sees
-                // a computed class name and would emit nothing. Saturation and
-                // lightness are styles.css's, so Appearance › Theme can darken them.
-                style={{ backgroundColor: `hsl(${a.hue} var(--run-chip-bg))`, color: `hsl(${a.hue} var(--run-chip-ink))` }}
-                // A2: enters with the brand's overshoot, and leaves by
-                // SHRINKING ONLY — no opacity in the exit.
-                //
-                // Measured, after "the kill is almost invisible" was reported
-                // twice: `RUN_STATE_RING` puts `animate-pulse` on the live
-                // states, that animates the very opacity an exit would fade,
-                // and a CSS animation beats a transition outright. With the
-                // pulse running the fade never happened (opacity just went on
-                // oscillating); killing the animation instead snapped it to 0
-                // in one frame, which was worse. Scale is uncontested, traced
-                // cleanly through every probe, and .15 is small enough that
-                // removal is not a pop.
-                //
-                // The transition names `scale`, NOT `transform`:
-                // Tailwind v4 compiles `scale-*` to the `scale` PROPERTY, so a
-                // list naming `transform` leaves the size change instant while
-                // the opacity animates — which looks almost right, and is the
-                // reason this was found by reading the emitted CSS rather than
-                // by watching. `data-leaving` is raised 150 ms before React removes
-                // the run, by the same timer that removes it. The fade ends at
-                // EXACTLY 0 — §28's coverage check compares the string, and a
-                // circle resting at 0.01 would blank a browser pane for good.
-                data-leaving={a.leaving || undefined}
-                className={`size-9 rounded-full border-2 grid place-items-center shadow-sticker cursor-pointer motion-safe:transition-[scale,opacity,border-color] motion-safe:duration-[240ms] motion-safe:ease-hv-pop motion-safe:starting:scale-[.6] motion-safe:starting:opacity-0 motion-safe:data-[leaving]:scale-[.15] motion-safe:data-[leaving]:duration-220 motion-safe:data-[leaving]:ease-hv-in ${RUN_STATE_RING[a.state]}`}
-              >
-                <ToolIcon kind={(a.kind === "agent" ? "robot" : "terminal") as IconKind} className="size-4" />
-              </button>
-              {hover === a.key && open !== a.key && (
-                // No gap between the circle and this panel: a gap means the
-                // mouse leaves on the way in and the STOP inside is
-                // unreachable. The `pt-1` is INSIDE the hover target.
-                <div className="absolute left-0 top-full pt-1 z-20 w-72 motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-hv-out motion-safe:starting:opacity-0 motion-safe:starting:-translate-y-0.5">
-                  <div className="rounded-lg border-2 border-line bg-card shadow-sticker-lg px-3 py-2 flex flex-col gap-1">
-                    <span className="text-sm font-black text-tangerine-deep break-words">{a.name}</span>
-                    {a.caption && <span className="text-xs text-ink-soft break-words">{a.caption}</span>}
-                    <RunFacts avatar={a} runs={runs} terminalRuns={terminalRuns} />
-                    {/* §26 (2026-08-31): what that terminal is actually printing.
-                        This was the collapsed card's body; the circle is the
-                        collapsed state now, so it lives here. Mounted only while
-                        hovered, so it polls in bursts rather than forever. */}
-                    {a.kind === "terminal" && <TerminalTail terminalId={a.key} />}
-                    <div className="flex items-center gap-2 pt-0.5">
-                      {a.state === "working" && (
-                        <button
-                          type="button"
-                          // mousedown, not click: this control lives inside a
-                          // surface that can vanish, and a click that arrives
-                          // after the unmount lands on nothing.
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            if (a.kind === "agent") onStopRun?.(a.key);
-                            else onStopTerminal?.(a.key);
-                          }}
-                          title={a.kind === "agent" ? "Stop this subagent" : "Stop this terminal and the process in it"}
-                          className="rounded-md border border-berry/50 text-berry px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide hover:bg-berry/10 cursor-pointer"
-                        >
-                          ◼ Stop
-                        </button>
-                      )}
-                      <span className="text-[10px] uppercase tracking-wide text-ink-soft">{a.state}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
       </div>
-      {overlay.mounted && shownOpen && !promoted.has(shownOpen) && (
-        // A3: it grows FROM the circle that opened it, so the card reads as
-        // that circle expanding rather than as a panel appearing near it.
-        // The origin is an inline style because it is a measured pixel offset —
-        // Tailwind's scanner never sees a computed class.
+    );
+  }
+
+  const circles = avatars.filter((a) => !promoted.has(a.key));
+  // Every run promoted: no circle, so the rail takes no width and reserves nothing.
+  if (circles.length === 0) return null;
+
+  return (
+    // Round 31: the column the circles stack in, top-down. `relative` keeps the
+    // `absolute` panels beside each circle anchored inside the rail.
+    <div ref={rowRef} className="sticky top-0 z-20 relative w-14 flex flex-col items-center gap-2 pt-3">
+      {circles.map((a) => (
         <div
-          data-leaving={overlay.leaving || undefined}
-          style={{ transformOrigin: originFor(shownOpen) }}
-          className={`${RUN_RAIL_OVERLAY} z-20 motion-safe:transition-[scale,opacity] motion-safe:duration-[240ms] motion-safe:ease-hv-out motion-safe:starting:scale-[.96] motion-safe:starting:opacity-0 motion-safe:data-[leaving]:scale-[.96] motion-safe:data-[leaving]:opacity-0 motion-safe:data-[leaving]:duration-150 motion-safe:data-[leaving]:ease-hv-in`}
+          // A1: the DOM key, not the map key — see runRail.ts's `domKey`.
+          key={a.domKey}
+          className="relative"
+          onMouseEnter={() => setHover(a.key)}
+          onMouseLeave={() => setHover((h) => (h === a.key ? null : h))}
         >
-          {cardFor(shownOpen, true)}
+          <button
+            type="button"
+            // A1: where a flying ghost lands, and how a GUI pass counts the
+            // circles. An id is never parsed out of text.
+            data-hv-run-avatar={a.domKey}
+            // B6: the MAP key as well, so a caller holding a terminal id
+            // (or a run id) can find this circle without re-deriving
+            // `domKey`. Two places computing one identity is what silently
+            // killed the open-as-tab flight the moment the tool-call join
+            // shipped — the derivation now lives only in runRail.ts.
+            data-hv-run-key={a.key}
+            onClick={() => {
+              if (open !== a.key) trackUi("panel_opened", { panel: "run_card" });
+              setOpen((o) => (o === a.key ? null : a.key));
+            }}
+            aria-expanded={open === a.key}
+            aria-label={`${a.name}${a.caption ? ` — ${a.caption}` : ""} (${a.state})`}
+            // The hue is INLINE, not a class: Tailwind's scanner never sees
+            // a computed class name and would emit nothing. Saturation and
+            // lightness are styles.css's, so Appearance › Theme can darken them.
+            style={{ backgroundColor: `hsl(${a.hue} var(--run-chip-bg))`, color: `hsl(${a.hue} var(--run-chip-ink))` }}
+            // A2: enters with the brand's overshoot, and leaves by
+            // SHRINKING ONLY — no opacity in the exit.
+            //
+            // Measured, after "the kill is almost invisible" was reported
+            // twice: `RUN_STATE_RING` puts `animate-pulse` on the live
+            // states, that animates the very opacity an exit would fade,
+            // and a CSS animation beats a transition outright. With the
+            // pulse running the fade never happened (opacity just went on
+            // oscillating); killing the animation instead snapped it to 0
+            // in one frame, which was worse. Scale is uncontested, traced
+            // cleanly through every probe, and .15 is small enough that
+            // removal is not a pop.
+            //
+            // The transition names `scale`, NOT `transform`:
+            // Tailwind v4 compiles `scale-*` to the `scale` PROPERTY, so a
+            // list naming `transform` leaves the size change instant while
+            // the opacity animates — which looks almost right, and is the
+            // reason this was found by reading the emitted CSS rather than
+            // by watching. `data-leaving` is raised 150 ms before React removes
+            // the run, by the same timer that removes it. The fade ends at
+            // EXACTLY 0 — §28's coverage check compares the string, and a
+            // circle resting at 0.01 would blank a browser pane for good.
+            data-leaving={a.leaving || undefined}
+            className={`size-9 rounded-full border-2 grid place-items-center shadow-sticker cursor-pointer motion-safe:transition-[scale,opacity,border-color] motion-safe:duration-[240ms] motion-safe:ease-hv-pop motion-safe:starting:scale-[.6] motion-safe:starting:opacity-0 motion-safe:data-[leaving]:scale-[.15] motion-safe:data-[leaving]:duration-220 motion-safe:data-[leaving]:ease-hv-in ${RUN_STATE_RING[a.state]}`}
+          >
+            <ToolIcon kind={(a.kind === "agent" ? "robot" : "terminal") as IconKind} className="size-4" />
+          </button>
+          {hover === a.key && open !== a.key && (
+            // No gap between the circle and this panel: a gap means the
+            // mouse leaves on the way in and the STOP inside is
+            // unreachable. The `pl-1` is INSIDE the hover target.
+            <div className="absolute left-full top-0 pl-1 z-20 w-72 motion-safe:transition-[opacity,translate] motion-safe:duration-150 motion-safe:ease-hv-out motion-safe:starting:opacity-0 motion-safe:starting:-translate-x-0.5">
+              <div className="rounded-lg border-2 border-line bg-card shadow-sticker-lg px-3 py-2 flex flex-col gap-1">
+                <span className="text-sm font-black text-tangerine-deep break-words">{a.name}</span>
+                {a.caption && <span className="text-xs text-ink-soft break-words">{a.caption}</span>}
+                <RunFacts avatar={a} runs={runs} terminalRuns={terminalRuns} />
+                {/* §26 (2026-08-31): what that terminal is actually printing.
+                    This was the collapsed card's body; the circle is the
+                    collapsed state now, so it lives here. Mounted only while
+                    hovered, so it polls in bursts rather than forever. */}
+                {a.kind === "terminal" && <TerminalTail terminalId={a.key} />}
+                <div className="flex items-center gap-2 pt-0.5">
+                  {a.state === "working" && (
+                    <button
+                      type="button"
+                      // mousedown, not click: this control lives inside a
+                      // surface that can vanish, and a click that arrives
+                      // after the unmount lands on nothing.
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        if (a.kind === "agent") onStopRun?.(a.key);
+                        else onStopTerminal?.(a.key);
+                      }}
+                      title={a.kind === "agent" ? "Stop this subagent" : "Stop this terminal and the process in it"}
+                      className="rounded-md border border-berry/50 text-berry px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide hover:bg-berry/10 cursor-pointer"
+                    >
+                      ◼ Stop
+                    </button>
+                  )}
+                  <span className="text-[10px] uppercase tracking-wide text-ink-soft">{a.state}</span>
+                </div>
+              </div>
+            </div>
+          )}
+          {overlay.mounted && shownOpen === a.key && (
+            // Round 31: to the RIGHT of its circle, top-aligned with it, at
+            // the chat column's width but never past the pane's edge.
+            // A3: it grows FROM the circle that opened it, so the card reads
+            // as that circle expanding rather than as a panel appearing near
+            // it. The circle's centre sits `ml-2` + half a `size-9` to the
+            // overlay's left — in spacing units, so Density moves it too.
+            <div
+              data-leaving={overlay.leaving || undefined}
+              style={{ transformOrigin: "calc(var(--spacing) * -6.5) calc(var(--spacing) * 4.5)" }}
+              className={`${RUN_RAIL_OVERLAY} z-20 motion-safe:transition-[scale,opacity] motion-safe:duration-[240ms] motion-safe:ease-hv-out motion-safe:starting:scale-[.96] motion-safe:starting:opacity-0 motion-safe:data-[leaving]:scale-[.96] motion-safe:data-[leaving]:opacity-0 motion-safe:data-[leaving]:duration-150 motion-safe:data-[leaving]:ease-hv-in`}
+            >
+              {cardFor(shownOpen, true)}
+            </div>
+          )}
         </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -2727,7 +2728,7 @@ function DelegationRunCard({ run, trace, onClose, onStopRun, onStopChild, onStee
                 <button
                   type="button"
                   onClick={onClose}
-                  title="Close — the run keeps going, and its circle stays in the row"
+                  title="Close — the run keeps going, and its circle stays in the rail"
                   aria-label="Close this run's card"
                   className="shrink-0 text-sm leading-none text-ink-soft hover:text-ink cursor-pointer px-0.5"
                 >

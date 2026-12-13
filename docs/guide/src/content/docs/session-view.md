@@ -113,11 +113,11 @@ And around them:
 
 ### Subagents and terminals at work
 
-When the agent hands a task to a subagent, or starts a command in one of its terminals, a row of circles appears at the top of the conversation. It stays in view while you scroll. One circle is one subagent (a robot) or one terminal.
+When the agent hands a task to a subagent, or starts a command in one of its terminals, a column of circles appears at the left of the conversation. It stays in view while you scroll. If the window is narrow, the conversation moves over to make room while a circle is there. One circle is one subagent (a robot) or one terminal.
 
 - Hover over a circle to see its name, what it's doing and its "Elapsed time". For a subagent, you also see its tokens (the unit models read and bill text in, roughly four characters), its cost and how full its context is. A working one offers **◼ Stop**: "Stop this subagent", or for a terminal "Stop this terminal and the process in it".
-- Click a circle to open its card. A subagent's card shows what it's doing and thinking, live, and a box to "Message *name* while it works…". When a subagent runs several children at once, each gets its own **◼** ("Stop just … — the others keep going").
-- **✕** closes the card: "Close — the run keeps going, and its circle stays in the row"
+- Click a circle to open its card, to the right of the circle. Click the circle again or press **Esc** to close it. A subagent's card shows what it's doing and thinking, live, and a box to "Message *name* while it works…". When a subagent runs several children at once, each gets its own **◼** ("Stop just … — the others keep going").
+- **✕** closes the card: "Close — the run keeps going, and its circle stays in the rail"
 - A subagent that needs you pops out as a full card, and stays until you deal with it. One that has gone quiet says "No activity for 10 min — Stop?". The app never stops it for you.
 
 A terminal's card has **Open as tab** ("Move this terminal into a tab of its own"). [Terminal](/docs/terminal/) says more.

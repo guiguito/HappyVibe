@@ -27,9 +27,13 @@ paths:
   copy is "a subagent". `tests/agents-renderer.test.ts`.
 
 ## Run rail
-- The overlay is `absolute` inside a `sticky` wrapper that carries `relative`; it stays z-20; no
-  `fixed inset-0` click-catcher (dismiss = toggle the same avatar + Escape); the hover readout has NO
-  gap between circle and panel, or the STOP inside is unreachable. Avatar hue is an inline `style`.
+- Geometry: `RunRail slot="rail"` is a `sticky relative w-14 flex-col` column in Transcript's
+  zero-height sticky `rail` slot (before the header, a layer above it, so the header's padding never
+  takes a circle's click); `slot="header"` draws the promoted cards at the top. The overlay and hover
+  readout are `absolute left-full top-0` inside each circle's wrapper; z-20 max; no `fixed inset-0`
+  click-catcher (dismiss = toggle the same avatar + Escape); the readout has NO gap (`pl-1` inside the
+  hover target), or its STOP is unreachable. Narrow panes: `railInset` pads the column and header.
+  Avatar hue is an inline `style`.
 - A card the rail opens is ALREADY EXPANDED, with ✕ instead of a chevron: `DelegationRunCard` has
   `const open = true`; the terminal card mounts `LiveTerminal` unconditionally; header titles are
   inert `<span>`s. ✕ calls `onClose` (back to the circle) — NOT a stop. A promoted

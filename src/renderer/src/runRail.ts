@@ -4,7 +4,7 @@
  * suite (which has no DOM) can pin the whole policy.
  *
  * Two run families arrive here: sub-agent delegations and agent terminals. They
- * were two stacks of cards with two different caps; they are one row now, and
+ * were two stacks of cards with two different caps; they are one rail now, and
  * the merge is the reason this is a module rather than inline JSX.
  */
 import type { DelegationRun } from "./agents";
@@ -101,7 +101,7 @@ function delegationState(run: DelegationRun): RunState {
 }
 
 /**
- * Both families, one row. Agents first: a delegation is the shorter-lived of
+ * Both families, one rail. Agents first: a delegation is the shorter-lived of
  * the two, which is the same ordering argument the two stacked sections already
  * used (delegations above terminals).
  */
@@ -142,4 +142,14 @@ export function toRunAvatars(delegations: DelegationRun[], terminals: TerminalRu
  */
 export function promotedKeys(avatars: RunAvatar[]): string[] {
   return avatars.filter((a) => a.state === "attention").map((a) => a.key);
+}
+
+/**
+ * Round 31 (2026-12-13): px of left padding the chat column needs so a circle
+ * in the left rail never covers text. A pane whose margin beside the centred
+ * column already fits the rail needs none, and an idle chat reserves nothing.
+ */
+export function railInset(paneWidth: number, columnWidth: number, railWidth: number, hasRuns: boolean): number {
+  if (!hasRuns || (paneWidth - columnWidth) / 2 >= railWidth) return 0;
+  return railWidth;
 }

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { docUrl, ERROR_GUIDE_LABEL } from "../docsLinks";
@@ -16,6 +16,7 @@ import { busyStatus, type Activity, type ToolDraft } from "../busyStatus";
 import { toolLabel } from "../toolLabel";
 import { FORK_MARKER_PREFIX, STARTED_MARKER_PREFIX, forkMarkerCopy, startedMarkerCopy } from "../fork";
 import { GoTo } from "./GoTo";
+import { railInset } from "../runRail";
 import type { View } from "./Sidebar";
 
 // Feedback round 3 #4: user messages longer than this render collapsed with a
@@ -690,6 +691,7 @@ export function Transcript({
   busy,
   streaming,
   header,
+  rail,
   onRetry,
   onOpenDoc,
   onCompactAction,
@@ -716,9 +718,12 @@ export function Transcript({
   busy: boolean;
   /** Perf: in-progress assistant text, rendered as one live bubble outside `items`. */
   streaming?: string;
-  /** V2.C1: sticky in-flow section (delegation runs) — first child of the
-      scroll container so it scrolls naturally yet pins at the top. */
+  /** V2.C1: what pins at the top of the chat, above the column — the runs that
+      need attention (§12). Wrapped here in a sticky box padded like the column. */
   header?: React.ReactNode;
+  /** Round 31 (§12): the run rail — a column of circles pinned at the scroll
+      box's left edge, outside the chat column. Present only while runs exist. */
+  rail?: React.ReactNode;
   onRetry?: () => void;
   /** Docs in the app (2026-09-29): opens a guide page from an error card that carries a `doc`. */
   onOpenDoc?: (url: string) => void;
@@ -823,15 +828,49 @@ export function Transcript({
   // highlighting) still keeps the bottom in view while following. A callback ref:
   // the column is absent in an empty session and mounts later.
   const ro = useRef<ResizeObserver | null>(null);
+  const colEl = useRef<HTMLDivElement | null>(null);
   const column = useCallback((el: HTMLDivElement | null) => {
     ro.current?.disconnect();
     ro.current = null;
+    colEl.current = el;
     if (!el) return;
     ro.current = new ResizeObserver(() => {
       if (follow.current) bottom.current?.scrollIntoView({ block: "end" });
+      // Density changes the column's width without touching the pane's.
+      measureRail();
     });
     ro.current.observe(el);
+    measureRail();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- measureRail reads refs only
   }, []);
+
+  // Round 31 (§12): the rail sits in the margin beside the centred column; a
+  // pane too narrow to have one pads the column (and the header) by the rail's
+  // width instead, so a circle never covers text. `paneW` caps the width of the
+  // card a circle opens, which must fit beside the rail.
+  const railBox = useRef<HTMLDivElement>(null);
+  const [railGeom, setRailGeom] = useState({ inset: 0, paneW: 0 });
+  const measureRail = (): void => {
+    const box = scrollRef.current;
+    const col = colEl.current;
+    if (!box || !col) return;
+    const inset = railInset(box.clientWidth, col.offsetWidth, railBox.current?.offsetWidth ?? 0, railBox.current !== null);
+    const paneW = box.clientWidth;
+    setRailGeom((g) => (g.inset === inset && g.paneW === paneW ? g : { inset, paneW }));
+  };
+  const hasRail = rail != null;
+  useLayoutEffect(() => {
+    measureRail();
+    const box = scrollRef.current;
+    if (!box) return;
+    const r = new ResizeObserver(measureRail);
+    r.observe(box);
+    // The circles column grows from 0 to its width as its first circle lands.
+    if (railBox.current) r.observe(railBox.current);
+    return () => r.disconnect();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- measureRail reads refs only
+  }, [hasRail]);
+  const insetStyle = railGeom.inset ? { paddingLeft: railGeom.inset } : undefined;
 
   // Keys: Chromium scrolls the transcript on PageUp/↑ while focus stays on the
   // body, so listen on window — body or inside the box counts, a composer never.
@@ -967,9 +1006,23 @@ export function Transcript({
           setFollow(followAfter(follow.current, { type: "pointerdown", onScrollbar }));
         }}
         className="flex-1 overflow-y-auto"
+        style={{ "--hv-pane-w": `${railGeom.paneW}px` } as React.CSSProperties}
       >
-        {header}
-        <div ref={column} className="max-w-chat mx-auto w-full px-6 py-6 flex flex-col gap-4">
+        {/* Round 31 (§12): the rail is a zero-height sticky slot, so it pins at
+            the left edge without pushing the transcript down; the circles hang
+            out of it. It comes BEFORE the header and sits a layer above it, so
+            the header's padding never paints over — or takes a click from — a circle. */}
+        {hasRail && (
+          <div ref={railBox} className="sticky top-0 z-20 h-0 w-fit">
+            {rail}
+          </div>
+        )}
+        {header && (
+          <div className="sticky top-0 z-10 px-6 max-w-chat mx-auto w-full" style={insetStyle}>
+            {header}
+          </div>
+        )}
+        <div ref={column} className="max-w-chat mx-auto w-full px-6 py-6 flex flex-col gap-4" style={insetStyle}>
           {/* Round 15: the held-back head of a long conversation. Same disclosure
               shape as §9's compaction boundary, and deliberately a different
               sentence: that one means "the agent cannot see this", this one only

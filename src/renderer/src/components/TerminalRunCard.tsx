@@ -175,7 +175,7 @@ export function TerminalRunCard({
           <button
             type="button"
             onClick={onClose}
-            title="Close — the terminal keeps running, and its circle stays in the row"
+            title="Close — the terminal keeps running, and its circle stays in the rail"
             aria-label="Close this terminal's card"
             className="shrink-0 text-sm leading-none text-ink-soft hover:text-ink cursor-pointer px-0.5"
           >
