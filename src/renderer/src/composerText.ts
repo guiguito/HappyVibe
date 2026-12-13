@@ -44,7 +44,8 @@ export function insertAtComposer(
   // two halves don't end up with a stray indent or trailing space.
   if (opts?.block) {
     const head = before.replace(/[ \t]+$/, "");
-    const tail = after.replace(/^[ \t]+/, "");
+    // One blank line after the quote: a newline right after the caret is folded into it.
+    const tail = after.replace(/^[ \t]+/, "").replace(/^\n/, "");
     const lead = head.length > 0 && !head.endsWith("\n") ? "\n" : "";
     const joined = head + lead + text + "\n\n";
     return { value: joined + tail, caret: joined.length };

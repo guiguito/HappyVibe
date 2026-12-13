@@ -816,6 +816,7 @@ export function Transcript({
     const movedDown = box.scrollTop > lastTop.current;
     lastTop.current = box.scrollTop;
     setFollow(followAfter(follow.current, { type: "scroll", movedDown, nearBottom: isNearBottom(box) }));
+    setQuote((q) => (q ? locateQuote() : q));
   };
 
   useEffect(() => {
@@ -877,44 +878,51 @@ export function Transcript({
   const insetStyle = railGeom.inset ? { paddingLeft: railGeom.inset } : undefined;
 
   // Round 31: a selection inside the transcript offers "Add to message". Shown on
-  // mouseup (not mid-drag, when it would sit under the pointer); selectionchange,
-  // Escape and a scroll only dismiss it.
+  // mouseup (not mid-drag, when it would sit under the pointer). The USER's own
+  // scroll (wheel, scrollbar, scrolling keys), Escape and a click elsewhere
+  // dismiss it; a programmatic scroll (the follow, anchoring) re-places it from
+  // the live selection, so quoting the agent mid-turn works.
   const wrapRef = useRef<HTMLDivElement>(null);
   const [quote, setQuote] = useState<{ text: string; left: number; top: number } | null>(null);
-  const readSelection = (): string | null => {
+  const locateQuote = (): { text: string; left: number; top: number } | null => {
     const sel = window.getSelection();
     const box = scrollRef.current;
-    if (!sel || !box || sel.rangeCount === 0 || sel.isCollapsed) return null;
-    return quotableSelection({
+    const wrap = wrapRef.current;
+    if (!onQuote || !sel || !box || !wrap || sel.rangeCount === 0 || sel.isCollapsed) return null;
+    const text = quotableSelection({
       text: sel.toString(),
       anchorInside: !!sel.anchorNode && box.contains(sel.anchorNode),
       focusInside: !!sel.focusNode && box.contains(sel.focusNode),
     });
-  };
-  const showQuote = (): void => {
-    const text = readSelection();
-    const wrap = wrapRef.current;
-    if (!onQuote || !text || !wrap) return setQuote(null);
-    const range = window.getSelection()!.getRangeAt(0);
+    if (!text) return null;
+    const range = sel.getRangeAt(0);
     const rects = range.getClientRects();
     const r = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (r.bottom < b.top || r.bottom > b.bottom) return null; // scrolled out of view
     const w = wrap.getBoundingClientRect();
-    setQuote({ text, left: Math.max(0, Math.min(r.right - w.left, w.width - 140)), top: r.bottom - w.top + 6 });
+    return {
+      text,
+      left: Math.max(0, Math.min(r.right - w.left, w.width - 140)),
+      top: Math.min(r.bottom - w.top + 6, w.height - 32),
+    };
   };
+  const showQuote = (): void => setQuote(locateQuote());
   useEffect(() => {
-    const hide = (): void => { if (!readSelection()) setQuote(null); };
+    const hide = (): void => setQuote((q) => (q ? locateQuote() : q));
     const onEsc = (e: KeyboardEvent): void => { if (e.key === "Escape") setQuote(null); };
+    const onDown = (e: MouseEvent): void => {
+      if (!(e.target as HTMLElement | null)?.closest?.("[data-quote-bubble]")) setQuote(null);
+    };
     document.addEventListener("selectionchange", hide);
     window.addEventListener("keydown", onEsc);
-    const box = scrollRef.current;
-    const onBoxScroll = (): void => setQuote(null);
-    box?.addEventListener("scroll", onBoxScroll, { passive: true });
+    window.addEventListener("mousedown", onDown);
     return () => {
       document.removeEventListener("selectionchange", hide);
       window.removeEventListener("keydown", onEsc);
-      box?.removeEventListener("scroll", onBoxScroll);
+      window.removeEventListener("mousedown", onDown);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- readSelection reads refs only
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- locateQuote reads refs and the window selection only
   }, []);
 
   // Keys: Chromium scrolls the transcript on PageUp/↑ while focus stays on the
@@ -924,6 +932,7 @@ export function Transcript({
       const t = e.target as HTMLElement;
       if (t !== document.body && !scrollRef.current?.contains(t)) return;
       const targetIsEditable = t.isContentEditable || /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName);
+      if (!targetIsEditable && /^(PageUp|PageDown|Home|End|ArrowUp|ArrowDown| )$/.test(e.key)) setQuote(null);
       setFollow(followAfter(follow.current, { type: "keydown", key: e.key, targetIsEditable }));
     };
     window.addEventListener("keydown", onKey);
@@ -1037,6 +1046,7 @@ export function Transcript({
       <div
         ref={scrollRef} onScroll={onScroll} onMouseUp={showQuote}
         onWheel={(e) => {
+          setQuote(null);
           const box = scrollRef.current;
           // A card's own scroller that can still go up takes this wheel; the transcript doesn't move.
           let nestedScrollsUp = false;
@@ -1048,6 +1058,7 @@ export function Transcript({
         onPointerDown={(e) => {
           const box = scrollRef.current;
           const onScrollbar = !!box && e.target === box && isScrollbarHit(e.nativeEvent.offsetX, box.clientWidth);
+          if (onScrollbar) setQuote(null);
           setFollow(followAfter(follow.current, { type: "pointerdown", onScrollbar }));
         }}
         className="flex-1 overflow-y-auto"
@@ -1148,6 +1159,7 @@ export function Transcript({
         // mousedown: a click would collapse the selection before it fires.
         <button
           type="button"
+          data-quote-bubble
           onMouseDown={(e) => {
             e.preventDefault();
             onQuote?.(toQuote(quote.text));

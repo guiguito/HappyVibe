@@ -100,8 +100,8 @@ describe("insertAtComposer — caret and selection", () => {
     }
   });
 
-  it("keeps multi-line inserted text intact (the accepted round-2 trade-off)", () => {
-    // Send-to-chat with a code selection now splices at the caret. The content
+  it("keeps multi-line inserted text intact (non-block inserts splice at the caret)", () => {
+    // A non-block insert (dictation) splices at the caret. The content
     // must survive verbatim even though it is padded with a space.
     const r = insertAtComposer("look at this", "const x = 1\nconst y = 2", 12, 12);
     expect(r.value).toBe("look at this const x = 1\nconst y = 2");
@@ -127,6 +127,10 @@ describe("insertAtComposer — block mode", () => {
     const r = insertAtComposer("ab cd", "> q", 2, 2, b);
     expect(r.value).toBe("ab\n> q\n\ncd");
     expect(r.caret).toBe("ab\n> q\n\n".length);
+  });
+
+  it("at the end of a line followed by a newline leaves exactly one blank line", () => {
+    expect(insertAtComposer("ab\ncd", "> q", 2, 2, b).value).toBe("ab\n> q\n\ncd");
   });
 
   it("replaces a selection and keeps the caret after the blank line", () => {

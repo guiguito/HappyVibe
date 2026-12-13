@@ -356,11 +356,8 @@ export function ChatView({
     if (!el) return;
     el.setSelectionRange(at, at);
   }, [input]);
-  // Round 11: external composer insert (the editor's "Send to chat"). Keyed on
-  // the NONCE, so sending the same selection twice still appends; the text itself
-  // is deliberately not a dependency.
-  // §27: dictation. The transcript lands through the SAME appendToComposer
-  // helper as the editor's Send-to-chat, so the two cannot drift.
+  // §27: dictation lands at the caret through `insertAtComposer`, the same helper
+  // the block inserts (a quoted selection, the editor's "Send to chat") use.
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [voiceActivateOpen, setVoiceActivateOpen] = useState(false);
   // Round 2: ONE caret-aware insert, shared by dictation and the editor's
@@ -401,8 +398,9 @@ export function ChatView({
     return () => clearTimeout(t);
   }, [voiceNotice]);
 
-  // §27: the append rule now lives in composerText.ts, shared with dictation so
-  // the two paths cannot land text in different places.
+  // External composer insert (the editor's "Send to chat", a fork, a chip). Keyed
+  // on the NONCE, so sending the same selection twice still inserts; the text
+  // itself is deliberately not a dependency. The join rule lives in composerText.ts.
   // Seeded from the session's record, not 0: App never clears its one insert, so a
   // composer mounting again (a workspace switch) would apply it a second time on
   // top of the restored draft. One that arrived while it was away still lands.
