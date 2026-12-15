@@ -65,9 +65,10 @@ function makeRepo(root: string): void {
 }
 
 function run(cwd: string, args: string[]): string {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  // stdout too: git reports "nothing to commit" there, and a Windows CI failure
-  // with an empty stderr was undiagnosable without it.
+  // GIT_TRACE goes to stderr, which is only read on failure: Windows CI has twice
+  // seen a fixture `git` exit 1 with NO output at all — the trace names the step.
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_TRACE: "1" } });
+  // stdout too: git reports "nothing to commit" there.
   if (r.status !== 0)
     throw new Error(`git ${args.join(" ")} failed (${r.status ?? r.error?.message}): ${r.stderr}${r.stdout}`);
   return r.stdout;
