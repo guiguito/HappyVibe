@@ -77,3 +77,18 @@ export function paneIsCovered(view: Rect, candidates: Candidate[]): boolean {
   }
   return false;
 }
+
+/**
+ * Is this candidate painted at all? An element mid-animation counts even at
+ * opacity 0: `.hv-overlay` fades in FROM 0, the check runs on its first frame,
+ * and a static dialog mutates nothing afterwards to ask again — so reading the
+ * frame-0 opacity left the browser drawn over the "Compact" confirm (prod
+ * feedback 2026-12-09). BrowserTab also re-checks on animationend/transitionend,
+ * which settles a fade-OUT that comes to rest at 0.
+ */
+export function isPainted(
+  cs: { visibility: string; display: string; opacity: string },
+  animating: boolean,
+): boolean {
+  return cs.visibility !== "hidden" && cs.display !== "none" && (cs.opacity !== "0" || animating);
+}

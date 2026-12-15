@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeBrowserError, resolveTypedUrl } from "../browserError";
-import { paneIsCovered, paneViewRect, rectsOverlap, type Candidate } from "../browserCoverage";
+import { isPainted, paneIsCovered, paneViewRect, rectsOverlap, type Candidate } from "../browserCoverage";
 import { BACK_PATH } from "./BackButton";
 
 /** Half the divider drag strip, so the page never sits under it. */
@@ -198,7 +198,7 @@ export function BrowserTab({
           rect,
           isSelf: false,
           isDrawer: false,
-          visible: cs.visibility !== "hidden" && cs.display !== "none" && cs.opacity !== "0",
+          visible: isPainted(cs, node.getAnimations().length > 0),
         });
       }
       setCovered(paneIsCovered(view, candidates));
@@ -228,9 +228,14 @@ export function BrowserTab({
     mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
     window.addEventListener("scroll", schedule, true);
     window.addEventListener("resize", schedule);
+    // An opacity animation changes what is painted without mutating the DOM.
+    window.addEventListener("animationend", schedule, true);
+    window.addEventListener("transitionend", schedule, true);
     return () => {
       mo.disconnect();
       window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("animationend", schedule, true);
+      window.removeEventListener("transitionend", schedule, true);
       window.removeEventListener("resize", schedule);
       if (raf) cancelAnimationFrame(raf);
       if (timer) clearTimeout(timer);

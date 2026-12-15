@@ -13,6 +13,10 @@ paths:
   as a literal class word (`[class~="absolute"]`) — no marker list to remember, because this app is
   all Tailwind. `data-covered` on the placeholder exposes the live decision.
 - The check is coalesced and races rAF with a 200 ms timer — rAF pauses while the window is occluded.
+- A candidate mid-animation is painted even at opacity 0 (`isPainted`): `.hv-overlay` fades in from 0
+  and a static dialog never mutates again, so a frame-0 read left the browser over it. The check also
+  re-runs on `animationend`/`transitionend`. A GUI probe in a HIDDEN window (`document.hidden`) lies —
+  timers are throttled.
 - A candidate is judged by its BOX: a positioned wrapper that centres small content in a full-width
   box blanks the page. Shrink the box; never loosen the check. The check has no false positives —
   when a pane goes blank, find the overlapping `absolute`/`fixed` rectangle (e.g. pane dividers are
