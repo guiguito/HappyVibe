@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { paneIsCovered, paneViewRect, rectsOverlap, type Candidate, type Rect } from "../src/renderer/src/browserCoverage";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { isPainted, paneIsCovered, paneViewRect, rectsOverlap, type Candidate, type Rect } from "../src/renderer/src/browserCoverage";
 
 /**
  * §28 round 2 — coverage is decided by RECTANGLE, for every floating surface.
@@ -156,5 +158,40 @@ describe("paneIsCovered", () => {
 
   it("touching edges do not count as covering", () => {
     expect(paneIsCovered(view, [c({ left: 500, top: 100, right: 700, bottom: 400 })])).toBe(false);
+  });
+});
+
+/**
+ * Prod feedback 2026-12-09: the "Compact this conversation?" confirm opened with
+ * the browser pane still drawn over it. `.hv-overlay` fades in from opacity 0,
+ * the check runs on the overlay's FIRST frame, read "0" and called it unpainted —
+ * and a static dialog mutates nothing afterwards, so nothing ever asked again.
+ */
+describe("isPainted — a fade-in is painted from its first frame", () => {
+  const shown = { visibility: "visible", display: "block", opacity: "1" };
+
+  it("an overlay at opacity 0 that is animating IS painted", () => {
+    expect(isPainted({ ...shown, opacity: "0" }, true)).toBe(true);
+  });
+
+  it("opacity 0 with nothing animating is not painted", () => {
+    expect(isPainted({ ...shown, opacity: "0" }, false)).toBe(false);
+  });
+
+  it("hidden or display:none is never painted, animating or not", () => {
+    expect(isPainted({ ...shown, visibility: "hidden" }, true)).toBe(false);
+    expect(isPainted({ ...shown, display: "none" }, true)).toBe(false);
+  });
+
+  it("an ordinary visible element is painted", () => {
+    expect(isPainted(shown, false)).toBe(true);
+  });
+
+  it("BrowserTab decides with isPainted and re-checks when an animation or transition ends", () => {
+    const src = readFileSync(join(__dirname, "../src/renderer/src/components/BrowserTab.tsx"), "utf8");
+    expect(src).toMatch(/isPainted\(/);
+    expect(src).not.toMatch(/cs\.opacity !== "0"/);
+    expect(src).toMatch(/addEventListener\("animationend", schedule, true\)/);
+    expect(src).toMatch(/addEventListener\("transitionend", schedule, true\)/);
   });
 });
